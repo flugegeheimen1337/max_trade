@@ -166,6 +166,30 @@ def cmd_daily(out: Path, start_ms: int) -> None:
             print(f"daily {n}", flush=True)
 
 
+INTRADAY_START = "2024-01"
+FIVE_MIN_MS = 300_000
+
+
+def cmd_intraday(out: Path, universe: Path, shard: tuple[int, int] = (0, 1)) -> None:
+    """5m candles since 2024 for every pair that was in the monthly set since then."""
+    months = json.loads(universe.read_text(encoding="utf-8"))["months"]
+    pairs = sorted({p for m, members in months.items() if m >= INTRADAY_START for p in members})
+    launch = {pair_of(i["symbol"]): i for i in _load_instruments(out)}
+    start_ms = int(datetime.strptime(INTRADAY_START, "%Y-%m").replace(tzinfo=UTC).timestamp() * 1000)
+    now_ms = int(time.time() * 1000) // FIVE_MIN_MS * FIVE_MIN_MS
+    folder = out / "intraday"
+    folder.mkdir(parents=True, exist_ok=True)
+    exchange = _exchange()
+    index, count = shard
+    for n, pair in enumerate(pairs[index::count], 1):
+        path = folder / f"{file_stem(launch[pair]['symbol'])}-5m-futures.feather"
+        if path.exists():
+            continue
+        a, b = _window(launch[pair], start_ms, now_ms)
+        klines(exchange, launch[pair]["symbol"], "5", a, b, FIVE_MIN_MS).reset_index(drop=True).to_feather(path)
+        print(f"intraday {n}/{len(pairs[index::count])} {pair}", flush=True)
+
+
 LISTING_FUNDING_DAYS = 60
 
 
@@ -237,7 +261,7 @@ def cmd_hourly(out: Path, universe: Path, start_ms: int, shard: tuple[int, int] 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Bybit USDT perpetual history, active and closed.")
-    parser.add_argument("command", choices=("instruments", "daily", "pit", "hourly", "listing-funding"))
+    parser.add_argument("command", choices=("instruments", "daily", "pit", "hourly", "listing-funding", "intraday"))
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--start", default="20200301")
     parser.add_argument("--pit-start", default="20200401")
@@ -260,6 +284,8 @@ def main(argv: list[str] | None = None) -> int:
         index, count = (int(x) for x in args.shard.split("/"))
         if args.command == "listing-funding":
             cmd_listing_funding(args.out, start_ms, (index, count))
+        elif args.command == "intraday":
+            cmd_intraday(args.out, universe, (index, count))
         else:
             cmd_hourly(args.out, universe, start_ms, (index, count))
     return 0

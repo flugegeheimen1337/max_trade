@@ -318,6 +318,24 @@ def cmd_families(family: str, holdout: str | None) -> int:
     return compose_run(args, path, entrypoint="python3")
 
 
+def cmd_intraday(holdout: str | None) -> int:
+    research = load_research()
+    win = windows(research)
+    datadir, universe, _ = data_source(research, True)
+    spans = {"discovery": "20240101-" + win["development"].split("-")[1], "validation": win["validation"],
+             "holdout": win["holdout"]}
+    labels = ["holdout"] if holdout else ["discovery", "validation"]
+    folder = RESEARCH_DIR / "events"
+    out = folder / ("intraday-holdout.json" if holdout else "intraday.json")
+    path = RESEARCH_DIR / "configs" / "intraday.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "5m", 1.0, research["fees"]["taker"]))
+    args = ["-m", "research.intraday", "--datadir", datadir, "--universe", universe,
+            "--windows", *[f"{label}={spans[label]}" for label in labels], "--out", container_path(out)]
+    if holdout:
+        args += ["--holdout", holdout, "--previous", container_path(folder / "intraday.json")]
+    return compose_run(args, path, entrypoint="python3")
+
+
 def cmd_history(step: str, shard: str = "0/1") -> int:
     research = load_research()
     path = RESEARCH_DIR / "configs" / "history.json"
@@ -482,8 +500,10 @@ def main(argv: list[str] | None = None) -> int:
     scan.add_argument("--wide", action="store_true", help="all Bybit perpetuals from the history step")
     scan.add_argument("--levels", action="store_true", help="add volume-profile and overbought/oversold events")
     history = sub.add_parser("history", help="all Bybit USDT perpetuals, active and closed")
-    history.add_argument("step", choices=("instruments", "daily", "pit", "hourly", "listing-funding"))
+    history.add_argument("step", choices=("instruments", "daily", "pit", "hourly", "listing-funding", "intraday"))
     history.add_argument("--shard", default="0/1", help="i/n for parallel hourly downloads")
+    intraday = sub.add_parser("intraday", help="level breakouts on 5m and 15m")
+    intraday.add_argument("--holdout", help="the configuration chosen in the earlier run")
     families = sub.add_parser("families", help="iteration 12 event families as trades")
     families.add_argument("family", choices=("listings", "btc_lag", "time", "cascade", "ml", "analog_long"))
     families.add_argument("--holdout", help="the configuration chosen in the earlier run")
@@ -529,6 +549,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_open_interest(pair_set(args.set), args.start)
     if args.command == "scan":
         return cmd_scan(args.timeframes, args.wide, args.levels)
+    if args.command == "intraday":
+        return cmd_intraday(args.holdout)
     if args.command == "families":
         return cmd_families(args.family, args.holdout)
     if args.command == "analog":

@@ -373,6 +373,42 @@ def test_event_trades_skip_overlaps_and_charge_inner_funding_only():
     assert tail.iloc[0]["exit"] == dates[-1] + pd.Timedelta(hours=1)
 
 
+def test_bracket_counts_the_stop_when_a_bar_touches_both():
+    import numpy as np
+    import pandas as pd
+
+    from research.events import FEE
+    from research.intraday import bracket_trades
+
+    dates = pd.date_range("2024-01-01", periods=6, freq="5min", tz="UTC")
+    df = pd.DataFrame({"date": dates, "open": [100.0, 100.0, 100.5, 101.0, 101.0, 101.0],
+                       "high": [100.0, 101.0, 103.0, 101.0, 101.0, 101.0],
+                       "low": [100.0, 99.5, 98.0, 101.0, 101.0, 101.0], "close": 100.0})
+    bar = pd.Timedelta(minutes=5)
+    both = bracket_trades(df, np.array([1]), np.array([1.0]), np.array([1.0]), None, "X", bar)
+    assert both.iloc[0]["net"] == pytest.approx(99 / 100 - 1 - 2 * FEE)
+    assert both.iloc[0]["exit"] == dates[2] + bar
+    short = bracket_trades(df, np.array([1]), np.array([-1.0]), np.array([0.25]), None, "X", bar)
+    assert short.iloc[0]["net"] == pytest.approx(-(100.25 / 100 - 1) - 2 * FEE)
+
+
+def test_intraday_levels_ignore_the_current_bar_and_day():
+    import pandas as pd
+
+    from research.intraday import levels
+
+    dates = pd.date_range("2024-01-01", periods=600, freq="5min", tz="UTC")
+    df = pd.DataFrame({"date": dates, "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0, "volume": 1.0})
+    spiked = df.copy()
+    spiked.loc[400, "high"] = 500.0
+    for kind in ("donchian", "prev_day"):
+        upper, _ = levels(df, kind, 12)
+        upper_spiked, _ = levels(spiked, kind, 12)
+        assert upper[400] == upper_spiked[400] or (pd.isna(upper[400]) and pd.isna(upper_spiked[400]))
+    _, prev_low = levels(df, "prev_day", 12)
+    assert pd.isna(prev_low[100]) and prev_low[300] == 99.0
+
+
 def test_analog_neighbours_and_patterns_use_only_the_past():
     import numpy as np
     import pandas as pd
