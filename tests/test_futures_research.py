@@ -355,6 +355,24 @@ def test_leverage_compounds_and_stops_at_ruin():
     assert ruined["ruin_day"] == "2024-01-02"
 
 
+def test_event_trades_skip_overlaps_and_charge_inner_funding_only():
+    import numpy as np
+    import pandas as pd
+
+    from research.events import FEE, make_trades
+
+    dates = pd.date_range("2024-01-01", periods=10, freq="h", tz="UTC")
+    df = pd.DataFrame({"date": dates, "open": np.arange(100.0, 110.0), "close": np.arange(100.5, 110.5)})
+    rates = pd.Series([0.001, 0.002, 0.004], index=dates[[2, 3, 5]])
+    trades = make_trades(df, np.array([2, 3, 5]), 3, -1, rates, "X")
+    assert list(trades["entry"]) == [dates[2], dates[5]]
+    first = trades.iloc[0]
+    assert first["net"] == pytest.approx(-(105 / 102 - 1) + 0.002 - 2 * FEE)
+    tail = make_trades(df, np.array([8]), 3, 1, None, "X")
+    assert tail.iloc[0]["net"] == pytest.approx(109.5 / 108 - 1 - 2 * FEE)
+    assert tail.iloc[0]["exit"] == dates[-1] + pd.Timedelta(hours=1)
+
+
 def test_analog_neighbours_and_patterns_use_only_the_past():
     import numpy as np
     import pandas as pd

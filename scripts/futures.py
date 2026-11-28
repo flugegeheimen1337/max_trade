@@ -301,6 +301,23 @@ def cmd_analog(holdout: str | None) -> int:
     return compose_run(args, path, entrypoint="python3")
 
 
+def cmd_events(family: str, holdout: str | None) -> int:
+    research = load_research()
+    win = windows(research)
+    datadir, universe, _ = data_source(research, True)
+    direct = family == "analog_long"
+    labels = ["holdout"] if holdout or direct else ["early", "development", "validation"]
+    folder = RESEARCH_DIR / "events"
+    out = folder / (f"{family}-holdout.json" if labels == ["holdout"] else f"{family}.json")
+    path = RESEARCH_DIR / "configs" / "events.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    args = ["-m", "research.events", family, "--datadir", datadir, "--universe", universe,
+            "--windows", *[f"{label}={win[label]}" for label in labels], "--out", container_path(out)]
+    if holdout:
+        args += ["--holdout", holdout, "--previous", container_path(folder / f"{family}.json")]
+    return compose_run(args, path, entrypoint="python3")
+
+
 def cmd_history(step: str, shard: str = "0/1") -> int:
     research = load_research()
     path = RESEARCH_DIR / "configs" / "history.json"
@@ -465,8 +482,11 @@ def main(argv: list[str] | None = None) -> int:
     scan.add_argument("--wide", action="store_true", help="all Bybit perpetuals from the history step")
     scan.add_argument("--levels", action="store_true", help="add volume-profile and overbought/oversold events")
     history = sub.add_parser("history", help="all Bybit USDT perpetuals, active and closed")
-    history.add_argument("step", choices=("instruments", "daily", "pit", "hourly"))
+    history.add_argument("step", choices=("instruments", "daily", "pit", "hourly", "listing-funding"))
     history.add_argument("--shard", default="0/1", help="i/n for parallel hourly downloads")
+    events = sub.add_parser("events", help="iteration 12 event families as trades")
+    events.add_argument("family", choices=("listings", "btc_lag", "time", "cascade", "ml", "analog_long"))
+    events.add_argument("--holdout", help="the configuration chosen in the earlier run")
     analog = sub.add_parser("analog", help="nearest-neighbour analog forecasts on 1h")
     analog.add_argument("--holdout", help="the WxH config chosen in the earlier run")
     paper = sub.add_parser("paper", help="paper observation of the VAH-rejection long, no orders")
@@ -508,6 +528,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_open_interest(pair_set(args.set), args.start)
     if args.command == "scan":
         return cmd_scan(args.timeframes, args.wide, args.levels)
+    if args.command == "events":
+        return cmd_events(args.family, args.holdout)
     if args.command == "analog":
         return cmd_analog(args.holdout)
     if args.command == "paper":

@@ -9,6 +9,7 @@ modules read them unchanged:
     <out>/daily/<SYMBOL>.feather                       daily candles with turnover
     <out>/futures/<BASE>_USDT_USDT-<tf>-futures.feather  1h, and 4h/1d resampled
     <out>/futures/<BASE>_USDT_USDT-1h-funding_rate.feather
+    <out>/daily/<SYMBOL>-funding.feather               first 60 days after launch
 """
 
 from __future__ import annotations
@@ -165,6 +166,24 @@ def cmd_daily(out: Path, start_ms: int) -> None:
             print(f"daily {n}", flush=True)
 
 
+LISTING_FUNDING_DAYS = 60
+
+
+def cmd_listing_funding(out: Path, start_ms: int, shard: tuple[int, int] = (0, 1)) -> None:
+    exchange = _exchange()
+    now_ms = int(time.time() * 1000)
+    index, count = shard
+    items = [i for i in _load_instruments(out) if i["launch_ms"] >= start_ms]
+    for n, item in enumerate(items[index::count], 1):
+        path = out / "daily" / f"{item['symbol']}-funding.feather"
+        if path.exists():
+            continue
+        end = min(item["launch_ms"] + LISTING_FUNDING_DAYS * DAY_MS, item["delivery_ms"] or now_ms, now_ms)
+        funding(exchange, item["symbol"], item["launch_ms"], end).to_feather(path)
+        if n % 50 == 0:
+            print(f"listing funding {n}/{len(items[index::count])}", flush=True)
+
+
 def cmd_pit(out: Path, start: str, top: int, min_age_days: int, min_turnover: float, universe: Path) -> None:
     turnover, launch = {}, {}
     for item in _load_instruments(out):
@@ -218,7 +237,7 @@ def cmd_hourly(out: Path, universe: Path, start_ms: int, shard: tuple[int, int] 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Bybit USDT perpetual history, active and closed.")
-    parser.add_argument("command", choices=("instruments", "daily", "pit", "hourly"))
+    parser.add_argument("command", choices=("instruments", "daily", "pit", "hourly", "listing-funding"))
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--start", default="20200301")
     parser.add_argument("--pit-start", default="20200401")
@@ -239,7 +258,10 @@ def main(argv: list[str] | None = None) -> int:
         cmd_pit(args.out, args.pit_start, args.top, args.min_age_days, args.min_turnover, universe)
     else:
         index, count = (int(x) for x in args.shard.split("/"))
-        cmd_hourly(args.out, universe, start_ms, (index, count))
+        if args.command == "listing-funding":
+            cmd_listing_funding(args.out, start_ms, (index, count))
+        else:
+            cmd_hourly(args.out, universe, start_ms, (index, count))
     return 0
 
 
