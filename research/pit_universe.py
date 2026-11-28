@@ -2,7 +2,8 @@
 
 A pair enters month M when, using candles strictly before M, its 30-day average
 daily turnover ranks in the top N and its contract had been listed for the
-minimum age. Turnover is approximated from candles as volume x close.
+minimum age. Age counts from the later of the exchange launch date and the first
+candle, because some launch dates predate the USDT perpetual. Turnover is approximated from candles as volume x close.
 """
 
 from __future__ import annotations
@@ -79,6 +80,9 @@ def main(argv: list[str] | None = None) -> int:
         series = daily_turnover(args.datadir, pair)
         if series is not None:
             turnover[pair] = series
+            first_candle = series.index.min()
+            if launch[pair] is None or launch[pair] < first_candle:
+                launch[pair] = first_candle
     start = pd.Timestamp(args.start, tz="UTC")
     end = pd.Timestamp(datetime.now(UTC).date(), tz="UTC")
     months = list(pd.date_range(start, end, freq="MS", tz="UTC"))

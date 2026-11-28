@@ -18,8 +18,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import talib
-import talib.abstract as ta
 
 from research.market_data import funding_rate, open_interest
 
@@ -37,6 +35,8 @@ def _cross_down(a: pd.Series, b) -> pd.Series:
 
 
 def indicator_signals(df: pd.DataFrame) -> dict[str, pd.Series]:
+    import talib.abstract as ta
+
     close, high, low, volume = df["close"], df["high"], df["low"], df["volume"]
     out: dict[str, pd.Series] = {}
     rsi = ta.RSI(df, timeperiod=14)
@@ -115,6 +115,8 @@ def indicator_signals(df: pd.DataFrame) -> dict[str, pd.Series]:
 
 
 def candle_signals(df: pd.DataFrame) -> dict[str, pd.Series]:
+    import talib
+
     out: dict[str, pd.Series] = {}
     args = [df[c].to_numpy(dtype=float) for c in ("open", "high", "low", "close")]
     for name in talib.get_function_groups()["Pattern Recognition"]:

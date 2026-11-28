@@ -199,3 +199,21 @@ def test_summarise_splits_long_short_and_counts_costs(tmp_path):
     assert summary["funding_abs"] == pytest.approx(-0.3)
     assert summary["liquidations"] == 1
     assert summary["worst_month"] == pytest.approx(-0.004)
+
+
+def test_signal_events_do_not_overlap_within_the_horizon():
+    import numpy as np
+
+    from research.signal_scan import non_overlapping
+
+    kept = non_overlapping(np.array([0, 1, 3, 4, 8, 9]), 4)
+    assert kept.tolist() == [0, 4, 8]
+
+
+def test_benjamini_hochberg_keeps_only_strong_pvalues():
+    import numpy as np
+
+    from research.signal_scan import bh_reject
+
+    pvalues = np.array([0.001, 0.008, 0.039, 0.041, 0.6])
+    assert bh_reject(pvalues, 0.05).tolist() == [True, True, False, False, False]
