@@ -37,13 +37,20 @@ def file_stem(symbol: str) -> str:
     return f"{symbol.removesuffix('USDT')}_USDT_USDT"
 
 
-def _call(method, params: dict, attempts: int = 6) -> dict:
-    import ccxt
+def _retryable() -> tuple[type[Exception], ...]:
+    try:
+        import ccxt
+    except ImportError:
+        return ()
+    return (ccxt.RateLimitExceeded, ccxt.NetworkError)
 
+
+def _call(method, params: dict, attempts: int = 6) -> dict:
+    retryable = _retryable()
     for attempt in range(attempts):
         try:
             return method(params)
-        except (ccxt.RateLimitExceeded, ccxt.NetworkError):
+        except retryable:
             if attempt == attempts - 1:
                 raise
             time.sleep(2 ** attempt * 2)
