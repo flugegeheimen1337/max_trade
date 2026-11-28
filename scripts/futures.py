@@ -27,6 +27,7 @@ RESEARCH_DIR = ROOT / "user_data" / "research"
 UNIVERSE_FILE = RESEARCH_DIR / "universe" / "latest.json"
 RESULTS_FILE = RESEARCH_DIR / "results.jsonl"
 PIT_FILE = RESEARCH_DIR / "universe" / "pit.json"
+SPOT_DIR = RESEARCH_DIR / "market" / "spot"
 CONTAINER_ROOT = "/freqtrade/user_data"
 STRATEGIES = (
     "FtEmaTrend",
@@ -109,21 +110,25 @@ def cmd_universe() -> int:
     )
 
 
-def cmd_download(timeframes: list[str], timerange: str | None, pairs: list[str], prepend: bool = False) -> int:
+def cmd_download(timeframes: list[str], timerange: str | None, pairs: list[str], prepend: bool = False,
+                 spot: bool = False) -> int:
     research = load_research()
     path = RESEARCH_DIR / "configs" / "download.json"
     write_json(path, render(research, pairs, "15m", 1.0, research["fees"]["taker"]))
+    if spot:
+        pairs = [pair.split(":")[0] for pair in pairs if not pair.startswith(("BTC/", "ETH/"))]
+    datadir = container_path(SPOT_DIR) if spot else f"{CONTAINER_ROOT}/data/{research['exchange']}"
     return compose_run(
         [
             "download-data",
             "--config", container_path(path),
             "--exchange", research["exchange"],
-            "--trading-mode", "futures",
+            "--trading-mode", "spot" if spot else "futures",
             "--pairs", *pairs,
             "--timeframes", *timeframes,
             "--timerange", timerange or f"{research['history_start']}-",
             "--data-format-ohlcv", "feather",
-            "--datadir", f"{CONTAINER_ROOT}/data/{research['exchange']}",
+            "--datadir", datadir,
             *(["--prepend"] if prepend else []),
         ],
         path,
@@ -358,6 +363,7 @@ def main(argv: list[str] | None = None) -> int:
     download.add_argument("--timerange")
     download.add_argument("--set", choices=("first_wave", "listed"), default="first_wave")
     download.add_argument("--prepend", action="store_true", help="extend existing data backwards")
+    download.add_argument("--spot", action="store_true", help="spot candles into the research spot dir, BTC and ETH excluded")
     oi = sub.add_parser("open-interest")
     oi.add_argument("--set", choices=("first_wave", "listed"), default="first_wave")
     oi.add_argument("--start", help="YYYYMMDD, defaults to history_start")
@@ -386,7 +392,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(windows(load_research()), indent=2))
         return 0
     if args.command == "download":
-        return cmd_download(args.timeframes, args.timerange, pair_set(args.set), args.prepend)
+        return cmd_download(args.timeframes, args.timerange, pair_set(args.set), args.prepend, args.spot)
     if args.command == "open-interest":
         return cmd_open_interest(pair_set(args.set), args.start)
     if args.command == "scan":
