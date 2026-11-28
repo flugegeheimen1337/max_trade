@@ -355,6 +355,32 @@ def test_leverage_compounds_and_stops_at_ruin():
     assert ruined["ruin_day"] == "2024-01-02"
 
 
+def test_paper_signal_needs_a_wick_above_vah_and_closes_below_it():
+    import pandas as pd
+
+    from research.paper_vah import rejected_vah
+
+    bars = pd.DataFrame({"high": [99.0, 103.0], "close": [98.0, 99.5]})
+    assert rejected_vah(bars, 100.0)
+    assert not rejected_vah(bars.assign(close=[101.0, 99.5]), 100.0)
+    assert not rejected_vah(bars.assign(high=[99.0, 99.9]), 100.0)
+
+
+def test_paper_levels_use_only_bars_before_the_day():
+    import pandas as pd
+
+    from research import paper_vah
+
+    dates = pd.date_range("2024-01-01", periods=paper_vah.PROFILE_HOURS + 24, freq="h", tz="UTC")
+    hourly = pd.DataFrame({"date": dates, "high": 101.0, "low": 99.0, "close": 100.0, "volume": 1.0})
+    day = dates[paper_vah.PROFILE_HOURS]
+    before = paper_vah.levels_before(hourly, day)
+    spiked = hourly.copy()
+    spiked.loc[spiked["date"] >= day, ["high", "close", "volume"]] = [500.0, 500.0, 1e6]
+    assert paper_vah.levels_before(spiked, day) == before
+    assert paper_vah.levels_before(hourly, dates[10]) is None
+
+
 def test_weekly_hold_and_universe_of_the_holding_day():
     import pandas as pd
 

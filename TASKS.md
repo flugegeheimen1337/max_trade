@@ -44,7 +44,10 @@
 - [x] Итерация 7: spot-свечи `./scripts/futures.sh download --spot --set listed --timeframes 1h --timerange 20200301-`, cash-and-carry по набору монет `./scripts/futures.sh portfolio --strategies cash_and_carry_wide cash_and_carry --name iteration7`. Прошла early/development/validation, на holdout −0,67%. Отчёт `docs/futures-iteration-6-7.md`.
 - [x] Итерация 8: все USDT-перпетуалы Bybit, включая закрытые (`./scripts/futures.sh history instruments`, `daily`, `pit`, `hourly --shard i/4`), топ-40 по датам. Портфели `portfolio --wide --k 8`, скан `scan --wide --timeframes 1d 4h 1h`. Ничего не прошло.
 - [x] Итерация 9: портфель из 12 подтверждённых дневных сигналов. Не прошёл, holdout не тронут. Отчёт `docs/futures-iteration-8-9.md`.
-- [ ] Часовой портфельный движок для сигналов 1h/4h (пробой из сжатия).
+- [x] Итерация 10: уровни объёма и перегретость (`scan --wide --levels`), сделки по подтверждённым сигналам (`trades`), грид-бот (`grid`), плечо. Кандидат `vp_reject_vah` 1h прошёл holdout: +7,1%, Sharpe 0,66. Отчёт `docs/futures-iteration-10.md`.
+- [ ] Бумажное наблюдение `vp_reject_vah`: `./scripts/futures.sh paper run` в tmux `paper-vah`, сводка `paper status`. Оценка через 3 месяца или 300 сделок, протокол `docs/paper-vah-protocol.md`.
+- [ ] Бумажное наблюдение `squeeze_break_down` 4h по отдельному протоколу.
+- [ ] Модель лимитных входов для кандидата.
 - [ ] Порог комиссии для отката на 15m и модель лимитных заявок.
 - [ ] Новые данные: стакан, ликвидации.
 - [ ] Carry с maker-комиссией и порогом funding выше издержек. Holdout 2026-02-15…2026-11-27 для carry уже потрачен, нужно новое окно.

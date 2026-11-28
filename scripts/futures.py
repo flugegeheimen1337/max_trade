@@ -257,13 +257,13 @@ def cmd_grid(holdout: bool) -> int:
                         "--out", container_path(out)], path, entrypoint="python3")
 
 
-def cmd_trades(holdout: str | None) -> int:
+def cmd_trades(holdout: str | None, only: str | None = None) -> int:
     research = load_research()
     win = windows(research)
     datadir, universe, pairs = data_source(research, True)
     labels = ["holdout"] if holdout else ["early", "development", "validation"]
     folder = RESEARCH_DIR / "portfolio"
-    out = folder / ("trades-holdout.json" if holdout else "trades.json")
+    out = folder / ("trades-holdout.json" if holdout else "trades-only.json" if only else "trades.json")
     path = RESEARCH_DIR / "configs" / "trades.json"
     write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
     args = ["-m", "research.trade_test", "--datadir", datadir, "--universe", universe, "--pairs", *pairs,
@@ -272,7 +272,17 @@ def cmd_trades(holdout: str | None) -> int:
             "--fee", str(research["fees"]["taker"]), "--out", container_path(out)]
     if holdout:
         args += ["--holdout", holdout, "--previous", container_path(folder / "trades.json")]
+    elif only:
+        args += ["--only", only]
     return compose_run(args, path, entrypoint="python3")
+
+
+def cmd_paper(command: str) -> int:
+    research = load_research()
+    path = RESEARCH_DIR / "configs" / "paper.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    return compose_run(["-m", "research.paper_vah", command, "--out", container_path(RESEARCH_DIR / "paper" / "vah")],
+                       path, entrypoint="python3")
 
 
 def cmd_history(step: str, shard: str = "0/1") -> int:
@@ -441,10 +451,13 @@ def main(argv: list[str] | None = None) -> int:
     history = sub.add_parser("history", help="all Bybit USDT perpetuals, active and closed")
     history.add_argument("step", choices=("instruments", "daily", "pit", "hourly"))
     history.add_argument("--shard", default="0/1", help="i/n for parallel hourly downloads")
+    paper = sub.add_parser("paper", help="paper observation of the VAH-rejection long, no orders")
+    paper.add_argument("paper_command", choices=("run", "once", "status"))
     grid = sub.add_parser("grid", help="monthly grid bot on the wide universe")
     grid.add_argument("--holdout", action="store_true")
     trades = sub.add_parser("trades", help="confirmed level-scan signals traded with fixed slots")
     trades.add_argument("--holdout", help="signal|timeframe|horizon chosen in the earlier run")
+    trades.add_argument("--only", help="rerun one signal|timeframe|horizon outside the holdout")
     portfolio = sub.add_parser("portfolio")
     portfolio.add_argument("--holdout", nargs="*", default=[], help="strategies that passed, run once on holdout")
     portfolio.add_argument("--strategies", nargs="*", default=[])
@@ -477,10 +490,12 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_open_interest(pair_set(args.set), args.start)
     if args.command == "scan":
         return cmd_scan(args.timeframes, args.wide, args.levels)
+    if args.command == "paper":
+        return cmd_paper(args.paper_command)
     if args.command == "grid":
         return cmd_grid(args.holdout)
     if args.command == "trades":
-        return cmd_trades(args.holdout)
+        return cmd_trades(args.holdout, args.only)
     if args.command == "history":
         return cmd_history(args.step, args.shard)
     if args.command == "portfolio":

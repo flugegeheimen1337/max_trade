@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from research.portfolio import HOLDOUT_LABEL, parse_windows
+from research.portfolio import HOLDOUT_LABEL, LEVERAGES, leverage_stats, parse_windows
 from research.signal_scan import (candle_signals, indicator_signals, level_signals, market_signals,
                                   non_overlapping)
 
@@ -74,6 +74,7 @@ def window_stats(daily: pd.Series, trades: pd.DataFrame, start: pd.Timestamp, en
         "max_drawdown": float((curve - curve.cummax()).min()),
         "win_rate": float((inside["net"] > 0).mean()) if len(inside) else None,
         "avg_net": float(inside["net"].mean()) if len(inside) else None,
+        "leverage": {str(lev): leverage_stats(series, lev) for lev in LEVERAGES},
     }
 
 
@@ -115,6 +116,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fee", type=float, required=True)
     parser.add_argument("--holdout", help="signal|timeframe|horizon chosen by the protocol rule")
     parser.add_argument("--previous", type=Path)
+    parser.add_argument("--only", help="signal|timeframe|horizon to rerun outside the holdout")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     windows = parse_windows(args.windows)
@@ -125,6 +127,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.holdout != previous.get("holdout_choice"):
             raise SystemExit("holdout needs the signal the protocol rule chose in the earlier run")
         confirmed = [c for c in confirmed if f"{c['signal']}|{c['timeframe']}|{c['horizon']}" == args.holdout]
+    elif args.only:
+        confirmed = [c for c in confirmed if f"{c['signal']}|{c['timeframe']}|{c['horizon']}" == args.only]
     report: dict = {"signals": {}}
     for c in confirmed:
         key = f"{c['signal']}|{c['timeframe']}|{c['horizon']}"
@@ -137,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
         report["signals"][key] = {"direction": c["direction"], "windows": stats}
         print(key, c["direction"], " ".join(f"{w}: n={m['trades']} ret={m['return']:+.3f} sh={m['sharpe']:+.2f}"
                                             for w, m in stats.items()), flush=True)
-    if HOLDOUT_LABEL not in windows:
+    if HOLDOUT_LABEL not in windows and not args.only:
         eligible = [(v["windows"]["development"]["trades"], k) for k, v in report["signals"].items()
                     if all(v["windows"][w]["return"] > 0 and v["windows"][w]["sharpe"] >= 0.5
                            for w in ("development", "validation"))]
