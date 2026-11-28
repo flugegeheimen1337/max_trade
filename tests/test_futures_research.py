@@ -355,6 +355,27 @@ def test_leverage_compounds_and_stops_at_ruin():
     assert ruined["ruin_day"] == "2024-01-02"
 
 
+def test_analog_neighbours_and_patterns_use_only_the_past():
+    import numpy as np
+    import pandas as pd
+
+    from research.analog import features, nearest
+
+    library = np.array([[0.0, 0.0], [1.0, 1.0], [5.0, 5.0], [0.1, 0.0]], dtype=np.float32)
+    picked = nearest(library, np.array([[0.0, 0.05]], dtype=np.float32), 2)
+    assert set(picked[0]) == {0, 3}
+    dates = pd.date_range("2024-01-01", periods=800, freq="h", tz="UTC")
+    prices = pd.Series(np.exp(np.sin(np.arange(800) / 7.0) * 0.05) * 100)
+    df = pd.DataFrame({"date": dates, "open": prices, "close": prices})
+    base = features(df, 3, 2)
+    changed = df.copy()
+    changed.loc[790:, ["open", "close"]] *= 3
+    after = features(changed, 3, 2)
+    row = base.index[base["date"] == dates[780]][0]
+    assert np.allclose(base.loc[row, ["x0", "x1", "x2", "vol"]], after.loc[row, ["x0", "x1", "x2", "vol"]])
+    assert base.loc[row, "outcome"] == pytest.approx(df["open"][783] / df["open"][781] - 1)
+
+
 def test_paper_signal_needs_a_wick_above_vah_and_closes_below_it():
     import pandas as pd
 

@@ -285,6 +285,22 @@ def cmd_paper(command: str) -> int:
                        path, entrypoint="python3")
 
 
+def cmd_analog(holdout: str | None) -> int:
+    research = load_research()
+    win = windows(research)
+    datadir, universe, _ = data_source(research, True)
+    labels = ["holdout"] if holdout else ["early", "development", "validation"]
+    folder = RESEARCH_DIR / "portfolio"
+    out = folder / ("analog-holdout.json" if holdout else "analog.json")
+    path = RESEARCH_DIR / "configs" / "analog.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    args = ["-m", "research.analog", "--datadir", datadir, "--universe", universe,
+            "--windows", *[f"{label}={win[label]}" for label in labels], "--out", container_path(out)]
+    if holdout:
+        args += ["--configs", holdout, "--previous", container_path(folder / "analog.json")]
+    return compose_run(args, path, entrypoint="python3")
+
+
 def cmd_history(step: str, shard: str = "0/1") -> int:
     research = load_research()
     path = RESEARCH_DIR / "configs" / "history.json"
@@ -451,6 +467,8 @@ def main(argv: list[str] | None = None) -> int:
     history = sub.add_parser("history", help="all Bybit USDT perpetuals, active and closed")
     history.add_argument("step", choices=("instruments", "daily", "pit", "hourly"))
     history.add_argument("--shard", default="0/1", help="i/n for parallel hourly downloads")
+    analog = sub.add_parser("analog", help="nearest-neighbour analog forecasts on 1h")
+    analog.add_argument("--holdout", help="the WxH config chosen in the earlier run")
     paper = sub.add_parser("paper", help="paper observation of the VAH-rejection long, no orders")
     paper.add_argument("paper_command", choices=("run", "once", "status"))
     grid = sub.add_parser("grid", help="monthly grid bot on the wide universe")
@@ -490,6 +508,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_open_interest(pair_set(args.set), args.start)
     if args.command == "scan":
         return cmd_scan(args.timeframes, args.wide, args.levels)
+    if args.command == "analog":
+        return cmd_analog(args.holdout)
     if args.command == "paper":
         return cmd_paper(args.paper_command)
     if args.command == "grid":
