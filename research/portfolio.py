@@ -253,6 +253,26 @@ def metrics(daily: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp) -> dict
         "top_coin_share": float(contributions.max() / profit) if profit > 0 else None,
         "top_coin": contributions.idxmax().removeprefix("c:") if profit > 0 else None,
         "exposed_days": int((window.filter(like="c:").abs().sum(axis=1) > 0).sum()),
+        "leverage": {str(lev): leverage_stats(net, lev) for lev in LEVERAGES},
+    }
+
+
+LEVERAGES = (1, 2, 3, 5)
+
+
+def leverage_stats(net: pd.Series, lev: float) -> dict:
+    """Daily compounding of the portfolio at a fixed multiple of its exposure and costs."""
+    step = 1 + lev * net.to_numpy()
+    ruined = np.flatnonzero(step <= 0)
+    if len(ruined):
+        step[ruined[0]:] = 0.0
+    equity = np.cumprod(step)
+    peak = np.maximum.accumulate(np.concatenate([[1.0], equity]))[1:]
+    drawdown = np.where(peak > 0, equity / peak - 1, -1.0)
+    return {
+        "final": float(equity[-1] - 1),
+        "max_drawdown": float(drawdown.min()),
+        "ruin_day": str(net.index[ruined[0]].date()) if len(ruined) else None,
     }
 
 

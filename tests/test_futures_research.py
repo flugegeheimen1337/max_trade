@@ -317,6 +317,44 @@ def test_signal_short_is_flat_when_every_member_is_flagged():
     assert short_only.iloc[1].tolist() == pytest.approx([-1 / 3] * 3)
 
 
+def test_value_area_grows_from_the_point_of_control():
+    import numpy as np
+
+    from research.signal_scan import value_area
+
+    poc, low, high = value_area(np.array([1.0, 2.0, 10.0, 5.0, 1.0, 1.0]))
+    assert (poc, low, high) == (2, 2, 3)
+    poc, low, high = value_area(np.array([0.0, 0.0, 5.0, 0.0, 0.0]))
+    assert (poc, low, high) == (2, 2, 2)
+
+
+def test_grid_earns_on_oscillation_and_loses_below_its_range():
+    import pandas as pd
+
+    from research.grid import run_month
+
+    dates = pd.date_range("2024-01-01", periods=48, freq="h", tz="UTC")
+    swing = pd.DataFrame({"date": dates, "open": 100.0, "high": 106.0, "low": 94.0, "close": 100.0})
+    earned = run_month(swing, pd.Series(dtype=float), 90.0, 110.0, 10, maker=0.0, taker=0.0)
+    assert earned.sum() > 0
+    falling = pd.DataFrame({"date": dates, "open": 100.0, "high": 100.0, "low": 80.0, "close": 80.0})
+    lost = run_month(falling, pd.Series(dtype=float), 90.0, 110.0, 10, maker=0.0, taker=0.0)
+    assert lost.sum() < 0
+
+
+def test_leverage_compounds_and_stops_at_ruin():
+    import pandas as pd
+
+    from research.portfolio import leverage_stats
+
+    index = pd.date_range("2024-01-01", periods=3, freq="D", tz="UTC")
+    net = pd.Series([0.1, -0.25, 0.1], index=index)
+    assert leverage_stats(net, 1)["final"] == pytest.approx(1.1 * 0.75 * 1.1 - 1)
+    ruined = leverage_stats(net, 5)
+    assert ruined["final"] == -1.0
+    assert ruined["ruin_day"] == "2024-01-02"
+
+
 def test_weekly_hold_and_universe_of_the_holding_day():
     import pandas as pd
 

@@ -194,7 +194,11 @@ def data_source(research: dict, wide: bool) -> tuple[str, str, list[str]]:
     return container_path(HISTORY_DIR), container_path(universe), pairs
 
 
-def cmd_scan(timeframes: list[str], wide: bool = False) -> int:
+def scan_name(wide: bool, levels: bool) -> str:
+    return "signals" + ("-wide" if wide else "") + ("-levels" if levels else "") + ".json"
+
+
+def cmd_scan(timeframes: list[str], wide: bool = False, levels: bool = False) -> int:
     research = load_research()
     win = windows(research)
     confirmation = f"{win['development'].split('-')[0]}-{win['validation'].split('-')[1]}"
@@ -206,9 +210,11 @@ def cmd_scan(timeframes: list[str], wide: bool = False) -> int:
             "--pairs", *pairs, "--timeframes", *timeframes,
             "--discovery", win["early"], "--confirmation", confirmation,
             "--fee", str(research["fees"]["taker"]),
-            "--out", container_path(RESEARCH_DIR / "scan" / ("signals-wide.json" if wide else "signals.json"))]
+            "--out", container_path(RESEARCH_DIR / "scan" / scan_name(wide, levels))]
     if wide:
         args += ["--universe", universe]
+    if levels:
+        args += ["--levels"]
     return compose_run(args, path, entrypoint="python3")
 
 
@@ -230,6 +236,42 @@ def cmd_portfolio(holdout: list[str], strategies: list[str], name: str, wide: bo
         args += ["--strategies", *strategies, "--skip-hours"]
     if holdout:
         args += ["--holdout", *holdout, "--previous", container_path(folder / f"{name}.json")]
+    return compose_run(args, path, entrypoint="python3")
+
+
+def cmd_grid(holdout: bool) -> int:
+    research = load_research()
+    win = windows(research)
+    datadir, universe, _ = data_source(research, True)
+    labels = ["holdout"] if holdout else ["early", "development", "validation"]
+    out = RESEARCH_DIR / "portfolio" / ("grid-holdout.json" if holdout else "grid.json")
+    if holdout:
+        previous = json.loads(out.with_name("grid.json").read_text(encoding="utf-8"))["results"]["grid"]
+        if not all(previous[w]["return"] > 0 and previous[w]["sharpe"] >= 0.5 for w in ("development", "validation")):
+            raise SystemExit("grid did not pass development and validation; holdout stays closed")
+    path = RESEARCH_DIR / "configs" / "grid.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    return compose_run(["-m", "research.grid", "--datadir", datadir, "--universe", universe,
+                        "--windows", *[f"{label}={win[label]}" for label in labels],
+                        "--maker", str(research["fees"]["maker"]), "--taker", str(research["fees"]["taker"]),
+                        "--out", container_path(out)], path, entrypoint="python3")
+
+
+def cmd_trades(holdout: str | None) -> int:
+    research = load_research()
+    win = windows(research)
+    datadir, universe, pairs = data_source(research, True)
+    labels = ["holdout"] if holdout else ["early", "development", "validation"]
+    folder = RESEARCH_DIR / "portfolio"
+    out = folder / ("trades-holdout.json" if holdout else "trades.json")
+    path = RESEARCH_DIR / "configs" / "trades.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    args = ["-m", "research.trade_test", "--datadir", datadir, "--universe", universe, "--pairs", *pairs,
+            "--scan", container_path(RESEARCH_DIR / "scan" / scan_name(True, True)),
+            "--windows", *[f"{label}={win[label]}" for label in labels],
+            "--fee", str(research["fees"]["taker"]), "--out", container_path(out)]
+    if holdout:
+        args += ["--holdout", holdout, "--previous", container_path(folder / "trades.json")]
     return compose_run(args, path, entrypoint="python3")
 
 
@@ -395,9 +437,14 @@ def main(argv: list[str] | None = None) -> int:
     scan = sub.add_parser("scan")
     scan.add_argument("--timeframes", nargs="+", default=["15m", "1h", "4h"])
     scan.add_argument("--wide", action="store_true", help="all Bybit perpetuals from the history step")
+    scan.add_argument("--levels", action="store_true", help="add volume-profile and overbought/oversold events")
     history = sub.add_parser("history", help="all Bybit USDT perpetuals, active and closed")
     history.add_argument("step", choices=("instruments", "daily", "pit", "hourly"))
     history.add_argument("--shard", default="0/1", help="i/n for parallel hourly downloads")
+    grid = sub.add_parser("grid", help="monthly grid bot on the wide universe")
+    grid.add_argument("--holdout", action="store_true")
+    trades = sub.add_parser("trades", help="confirmed level-scan signals traded with fixed slots")
+    trades.add_argument("--holdout", help="signal|timeframe|horizon chosen in the earlier run")
     portfolio = sub.add_parser("portfolio")
     portfolio.add_argument("--holdout", nargs="*", default=[], help="strategies that passed, run once on holdout")
     portfolio.add_argument("--strategies", nargs="*", default=[])
@@ -429,7 +476,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "open-interest":
         return cmd_open_interest(pair_set(args.set), args.start)
     if args.command == "scan":
-        return cmd_scan(args.timeframes, args.wide)
+        return cmd_scan(args.timeframes, args.wide, args.levels)
+    if args.command == "grid":
+        return cmd_grid(args.holdout)
+    if args.command == "trades":
+        return cmd_trades(args.holdout)
     if args.command == "history":
         return cmd_history(args.step, args.shard)
     if args.command == "portfolio":
