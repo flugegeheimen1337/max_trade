@@ -235,7 +235,10 @@ def scan_window(args, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
             inside = (df["date"] >= start).to_numpy()
             if args.universe_months is not None:
                 months = df["date"].dt.strftime("%Y-%m")
-                inside &= months.map(lambda m: pair in args.universe_months.get(m, ())).to_numpy(dtype=bool)
+                member = months.map(lambda m: pair in args.universe_months.get(m, ())).to_numpy(dtype=bool)
+                inside = inside & member
+                if not inside.any():
+                    continue
             signals = {k: v & inside for k, v in signals.items()}
             events = collect(df, signals, pair, timeframe)
             for column in ("signal", "timeframe", "pair"):
