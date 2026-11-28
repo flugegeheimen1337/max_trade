@@ -57,8 +57,9 @@ def atr(df: pd.DataFrame, period: int = 14) -> np.ndarray:
 
 
 def bracket_trades(df: pd.DataFrame, entry_idx: np.ndarray, sign: np.ndarray, width: np.ndarray,
-                   rates: pd.Series, pair: str, bar: pd.Timedelta) -> pd.DataFrame:
-    """Take profit 2 widths, stop 1 width, at most MAX_BARS; a bar touching both counts as the stop."""
+                   rates: pd.Series, pair: str, bar: pd.Timedelta, reward: float = 2.0,
+                   max_bars: int = MAX_BARS) -> pd.DataFrame:
+    """Take profit `reward` widths, stop 1 width, at most `max_bars`; a bar touching both counts as the stop."""
     order = np.argsort(entry_idx, kind="stable")
     entry_idx, sign, width = entry_idx[order], sign[order], width[order]
     opens, highs, lows = (df[c].to_numpy(float) for c in ("open", "high", "low"))
@@ -68,8 +69,8 @@ def bracket_trades(df: pd.DataFrame, entry_idx: np.ndarray, sign: np.ndarray, wi
         if e < free_from or e >= len(df) - 1 or not w > 0:
             continue
         entry = opens[e]
-        stop, target = entry - d * w, entry + 2 * d * w
-        end = min(e + MAX_BARS, len(df) - 1)
+        stop, target = entry - d * w, entry + reward * d * w
+        end = min(e + max_bars, len(df) - 1)
         hi, lo = highs[e:end], lows[e:end]
         stop_hit = lo <= stop if d > 0 else hi >= stop
         target_hit = hi >= target if d > 0 else lo <= target
@@ -85,11 +86,11 @@ def bracket_trades(df: pd.DataFrame, entry_idx: np.ndarray, sign: np.ndarray, wi
             price, exit_bar, exit_time = target, e + k + 1, dates[e + k] + bar
         else:
             price, exit_bar, exit_time = opens[end], end, dates[end]
-        rows.append((dates[e], exit_time, d, d * (price / entry - 1)))
+        rows.append((dates[e], exit_time, d, d * (price / entry - 1), w / entry))
         free_from = exit_bar
     if not rows:
         return pd.DataFrame(columns=["entry", "exit", "net", "direction", "pair"])
-    out = pd.DataFrame(rows, columns=["entry", "exit", "direction", "gross"])
+    out = pd.DataFrame(rows, columns=["entry", "exit", "direction", "gross", "risk"])
     paid = funding_between(rates, pd.DatetimeIndex(out["entry"]), pd.DatetimeIndex(out["exit"]))
     out["net"] = out["gross"] - out["direction"] * paid - 2 * FEE
     out["pair"] = pair

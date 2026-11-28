@@ -281,8 +281,13 @@ def cmd_paper(command: str, strategy: str = "vah") -> int:
     research = load_research()
     path = RESEARCH_DIR / "configs" / "paper.json"
     write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
-    return compose_run(["-m", "research.paper_vah", command, "--strategy", strategy,
-                        "--out", container_path(RESEARCH_DIR / "paper" / strategy)], path, entrypoint="python3")
+    level_names = ("levels", "1h_break_3R", "1h_retest_3R", "1h_reject_3R", "4h_break_3R")
+    if strategy in level_names:
+        module, out = "research.paper_levels", RESEARCH_DIR / "paper"
+    else:
+        module, out = "research.paper_vah", RESEARCH_DIR / "paper" / strategy
+    return compose_run(["-m", module, command, "--strategy", strategy, "--out", container_path(out)],
+                       path, entrypoint="python3")
 
 
 def cmd_analog(holdout: str | None) -> int:
@@ -345,6 +350,32 @@ def cmd_sizing() -> int:
     return compose_run(["-m", "research.sizing", "--datadir", datadir, "--universe", universe, "--windows",
                         *[f"{label}={win[label]}" for label in ("development", "validation", "holdout")],
                         "--out", container_path(RESEARCH_DIR / "events" / "sizing.json")], path, entrypoint="python3")
+
+
+def cmd_book() -> int:
+    research = load_research()
+    path = RESEARCH_DIR / "configs" / "book.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    return compose_run(["-m", "research.book_recorder", "--out", container_path(RESEARCH_DIR / "book")],
+                       path, entrypoint="python3")
+
+
+def cmd_levels(holdout: str | None) -> int:
+    research = load_research()
+    win = windows(research)
+    datadir, universe, _ = data_source(research, True)
+    spans = {"early": win["early"], "discovery": win["development"], "validation": win["validation"],
+             "holdout": win["holdout"]}
+    labels = ["holdout"] if holdout else ["early", "discovery", "validation"]
+    folder = RESEARCH_DIR / "events"
+    out = folder / ("levels-holdout.json" if holdout else "levels.json")
+    path = RESEARCH_DIR / "configs" / "levels.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    args = ["-m", "research.levels", "--datadir", datadir, "--universe", universe,
+            "--windows", *[f"{label}={spans[label]}" for label in labels], "--out", container_path(out)]
+    if holdout:
+        args += ["--holdout", holdout, "--previous", container_path(folder / "levels.json")]
+    return compose_run(args, path, entrypoint="python3")
 
 
 def cmd_history(step: str, shard: str = "0/1") -> int:
@@ -513,6 +544,9 @@ def main(argv: list[str] | None = None) -> int:
     history = sub.add_parser("history", help="all Bybit USDT perpetuals, active and closed")
     history.add_argument("step", choices=("instruments", "daily", "pit", "hourly", "listing-funding", "intraday"))
     history.add_argument("--shard", default="0/1", help="i/n for parallel hourly downloads")
+    levels = sub.add_parser("levels", help="support/resistance levels with 1R risk")
+    levels.add_argument("--holdout", help="the configuration chosen in the earlier run")
+    sub.add_parser("book", help="record the public order book once a minute, read-only")
     sub.add_parser("sizing", help="position size and leverage for the selected signals")
     intraday = sub.add_parser("intraday", help="level breakouts on 5m and 15m")
     intraday.add_argument("--holdout", help="the configuration chosen in the earlier run")
@@ -523,7 +557,8 @@ def main(argv: list[str] | None = None) -> int:
     analog.add_argument("--holdout", help="the WxH config chosen in the earlier run")
     paper = sub.add_parser("paper", help="paper observation of research candidates, no orders")
     paper.add_argument("paper_command", choices=("run", "once", "status"))
-    paper.add_argument("--strategy", choices=("vah", "squeeze"), default="vah")
+    paper.add_argument("--strategy", choices=("vah", "squeeze", "levels", "1h_break_3R", "1h_retest_3R",
+                                              "1h_reject_3R", "4h_break_3R"), default="vah")
     grid = sub.add_parser("grid", help="monthly grid bot on the wide universe")
     grid.add_argument("--holdout", action="store_true")
     trades = sub.add_parser("trades", help="confirmed level-scan signals traded with fixed slots")
@@ -561,6 +596,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_open_interest(pair_set(args.set), args.start)
     if args.command == "scan":
         return cmd_scan(args.timeframes, args.wide, args.levels)
+    if args.command == "levels":
+        return cmd_levels(args.holdout)
+    if args.command == "book":
+        return cmd_book()
     if args.command == "sizing":
         return cmd_sizing()
     if args.command == "intraday":

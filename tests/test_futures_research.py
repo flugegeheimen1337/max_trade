@@ -391,6 +391,33 @@ def test_sizing_liquidates_the_margin_and_respects_free_capital():
     assert full["trades"] == 1 and full["skipped"] == 1
 
 
+def test_level_signal_fires_only_on_the_last_closed_bar():
+    import pandas as pd
+
+    from research.paper_levels import fits, resolve_trade, signal_now
+
+    dates = pd.date_range("2024-01-01", periods=80, freq="h", tz="UTC")
+    df = pd.DataFrame({"date": dates, "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0, "volume": 1.0})
+    df.loc[20, "high"] = 110.0
+    df.loc[40, "high"] = 110.1
+    broken = df.copy()
+    broken.loc[79, "close"] = 112.0
+    fired = signal_now(broken, "break")
+    assert fired is not None and fired[0] == 1 and fired[1] < 110.1
+    assert signal_now(df, "break") is None
+    assert not fits(1000, 9_500, 600)
+    assert fits(1000, 9_500, 500)
+
+    bars = pd.DataFrame({"date": dates[:4], "open": [100.0, 100.0, 100.5, 101.0],
+                         "high": [100.0, 101.0, 103.0, 101.0], "low": [100.0, 99.5, 98.0, 101.0]})
+    assert resolve_trade(bars.iloc[:2], dates[1], 1, 99.0, 102.0, 48, pd.Timedelta(hours=1)) is None
+    exit_time, price = resolve_trade(bars, dates[1], 1, 99.0, 102.0, 48, pd.Timedelta(hours=1))
+    assert price == 99.0 and exit_time == dates[2] + pd.Timedelta(hours=1)
+    timed = resolve_trade(bars.iloc[:3], dates[0], 1, 50.0, 150.0, 3, pd.Timedelta(hours=1),
+                          (dates[3], 101.0))
+    assert timed == (dates[3], 101.0)
+
+
 def test_bracket_counts_the_stop_when_a_bar_touches_both():
     import numpy as np
     import pandas as pd
