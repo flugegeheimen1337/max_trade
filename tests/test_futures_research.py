@@ -244,6 +244,21 @@ def test_portfolio_weights_apply_next_day_and_shorts_receive_funding():
     assert daily["cost"].tolist() == pytest.approx([0.0, 0.001, 0.0])
 
 
+def test_carry_earns_basis_change_and_funding_and_pays_both_legs():
+    import pandas as pd
+
+    from research.portfolio import carry_returns
+
+    index = pd.date_range("2024-01-01", periods=3, freq="D", tz="UTC")
+    spot = pd.DataFrame({"A": [100.0, 101.0, 102.0]}, index=index)
+    perp = pd.DataFrame({"A": [100.0, 102.0, 102.0]}, index=index)
+    funding = pd.DataFrame({"A": [0.0, 0.001, 0.001]}, index=index)
+    weights = pd.DataFrame({"A": [0.5, 0.5, 0.5]}, index=index)
+    daily = carry_returns(weights, spot, perp, funding, fee=0.00055, spot_fee=0.001)
+    assert daily["gross"].tolist() == pytest.approx([0.0, 0.5 * (0.01 - 0.02 + 0.001), 0.5 * (1 / 101 + 0.001)])
+    assert daily["cost"].tolist() == pytest.approx([0.0, 0.5 * 0.00155, 0.0])
+
+
 def test_weekly_hold_and_universe_of_the_holding_day():
     import pandas as pd
 

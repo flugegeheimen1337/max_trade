@@ -40,10 +40,12 @@
 - [x] Итерация 3: протокол и сетка FtOiBreakout 4h. Гипотеза закрыта, отчёт `docs/futures-iteration-3-4.md`.
 - [x] Итерация 4: фильтр режима BTC. Гипотеза закрыта.
 - [x] Итерация 5: история с 2020, ранний период 2021–2022, скан сигналов: `./scripts/futures.sh download --set listed --timeframes 1h 4h 15m --timerange 20200301-20230102 --prepend`, `./scripts/futures.sh scan`. Отчёт `docs/futures-iteration-5.md`, торгуемых кандидатов нет.
+- [x] Итерация 6: портфельные гипотезы (funding carry, недельный моментум и откат, time-series моментум, cash-and-carry BTC/ETH, час суток): `./scripts/futures.sh portfolio`. Ни одна не прошла.
+- [x] Итерация 7: spot-свечи `./scripts/futures.sh download --spot --set listed --timeframes 1h --timerange 20200301-`, cash-and-carry по набору монет `./scripts/futures.sh portfolio --strategies cash_and_carry_wide cash_and_carry --name iteration7`. Прошла early/development/validation, на holdout −0,67%. Отчёт `docs/futures-iteration-6-7.md`.
 - [ ] Порог комиссии для отката на 15m и модель лимитных заявок.
-- [ ] Новые данные: стакан, ликвидации, basis spot-perp.
-- [ ] Протокол для funding-спреда spot против perp.
-- [ ] Бумажные портфели. Не начинать, пока кандидат не прошёл validation.
+- [ ] Новые данные: стакан, ликвидации.
+- [ ] Carry с maker-комиссией и порогом funding выше издержек. Holdout 2026-02-15…2026-11-27 для carry уже потрачен, нужно новое окно.
+- [ ] Бумажные портфели. Не начинать, пока кандидат не прошёл holdout.
 
 Не доступны в этой итерации (DATA_UNAVAILABLE): история стакана, история ликвидаций, long/short ratio за весь период.
 

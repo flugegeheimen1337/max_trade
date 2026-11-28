@@ -199,20 +199,24 @@ def cmd_scan(timeframes: list[str]) -> int:
     )
 
 
-def cmd_portfolio(holdout: list[str]) -> int:
+def cmd_portfolio(holdout: list[str], strategies: list[str], name: str) -> int:
     research = load_research()
     win = windows(research)
     labels = ["holdout"] if holdout else ["early", "development", "validation"]
-    out = RESEARCH_DIR / "portfolio" / ("holdout.json" if holdout else "results.json")
+    folder = RESEARCH_DIR / "portfolio"
+    out = folder / (f"{name}-holdout.json" if holdout else f"{name}.json")
     path = RESEARCH_DIR / "configs" / "portfolio.json"
     write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
     args = ["-m", "research.portfolio", "--datadir", f"{CONTAINER_ROOT}/data/{research['exchange']}",
             "--universe", container_path(PIT_FILE), "--pairs", *listed_candidates(),
+            "--spot-dir", container_path(SPOT_DIR),
             "--windows", *[f"{label}={win[label]}" for label in labels],
             "--fee", str(research["fees"]["taker"]), "--stress-fee", str(research["fees"]["stress"]),
             "--out", container_path(out)]
+    if strategies:
+        args += ["--strategies", *strategies, "--skip-hours"]
     if holdout:
-        args += ["--holdout", *holdout, "--previous", container_path(RESEARCH_DIR / "portfolio" / "results.json")]
+        args += ["--holdout", *holdout, "--previous", container_path(folder / f"{name}.json")]
     return compose_run(args, path, entrypoint="python3")
 
 
@@ -371,6 +375,8 @@ def main(argv: list[str] | None = None) -> int:
     scan.add_argument("--timeframes", nargs="+", default=["15m", "1h", "4h"])
     portfolio = sub.add_parser("portfolio")
     portfolio.add_argument("--holdout", nargs="*", default=[], help="strategies that passed, run once on holdout")
+    portfolio.add_argument("--strategies", nargs="*", default=[])
+    portfolio.add_argument("--name", default="results", help="results file name in user_data/research/portfolio")
     pit = sub.add_parser("pit-universe")
     pit.add_argument("--top", type=int, default=12)
     events = sub.add_parser("events")
@@ -398,7 +404,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "scan":
         return cmd_scan(args.timeframes)
     if args.command == "portfolio":
-        return cmd_portfolio(args.holdout)
+        return cmd_portfolio(args.holdout, args.strategies, args.name)
     if args.command == "pit-universe":
         return cmd_pit_universe(args.top)
     if args.command == "events":
