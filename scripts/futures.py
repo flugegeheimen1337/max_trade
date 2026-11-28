@@ -336,6 +336,17 @@ def cmd_intraday(holdout: str | None) -> int:
     return compose_run(args, path, entrypoint="python3")
 
 
+def cmd_sizing() -> int:
+    research = load_research()
+    win = windows(research)
+    datadir, universe, _ = data_source(research, True)
+    path = RESEARCH_DIR / "configs" / "sizing.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    return compose_run(["-m", "research.sizing", "--datadir", datadir, "--universe", universe, "--windows",
+                        *[f"{label}={win[label]}" for label in ("development", "validation", "holdout")],
+                        "--out", container_path(RESEARCH_DIR / "events" / "sizing.json")], path, entrypoint="python3")
+
+
 def cmd_history(step: str, shard: str = "0/1") -> int:
     research = load_research()
     path = RESEARCH_DIR / "configs" / "history.json"
@@ -502,6 +513,7 @@ def main(argv: list[str] | None = None) -> int:
     history = sub.add_parser("history", help="all Bybit USDT perpetuals, active and closed")
     history.add_argument("step", choices=("instruments", "daily", "pit", "hourly", "listing-funding", "intraday"))
     history.add_argument("--shard", default="0/1", help="i/n for parallel hourly downloads")
+    sub.add_parser("sizing", help="position size and leverage for the selected signals")
     intraday = sub.add_parser("intraday", help="level breakouts on 5m and 15m")
     intraday.add_argument("--holdout", help="the configuration chosen in the earlier run")
     families = sub.add_parser("families", help="iteration 12 event families as trades")
@@ -549,6 +561,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_open_interest(pair_set(args.set), args.start)
     if args.command == "scan":
         return cmd_scan(args.timeframes, args.wide, args.levels)
+    if args.command == "sizing":
+        return cmd_sizing()
     if args.command == "intraday":
         return cmd_intraday(args.holdout)
     if args.command == "families":

@@ -373,6 +373,24 @@ def test_event_trades_skip_overlaps_and_charge_inner_funding_only():
     assert tail.iloc[0]["exit"] == dates[-1] + pd.Timedelta(hours=1)
 
 
+def test_sizing_liquidates_the_margin_and_respects_free_capital():
+    import pandas as pd
+
+    from research.events import FEE
+    from research.sizing import simulate
+
+    t0 = pd.Timestamp("2024-01-01", tz="UTC")
+    trades = pd.DataFrame({"entry": [t0, t0 + pd.Timedelta(hours=1)], "exit": [t0 + pd.Timedelta(days=1)] * 2,
+                           "move": [0.05, 0.05], "worst": [-0.2, -0.01], "pair": ["A", "B"]})
+    liquidated = simulate(trades.iloc[:1], 0.1, 10)
+    assert liquidated["liquidations"] == 1
+    assert liquidated["final"] == pytest.approx(1000 - 100 - 1000 * FEE)
+    calm = simulate(trades.iloc[:1], 0.1, 2)
+    assert calm["final"] == pytest.approx(1000 + 200 * (0.05 - 2 * FEE))
+    full = simulate(trades, 1.0, 1)
+    assert full["trades"] == 1 and full["skipped"] == 1
+
+
 def test_bracket_counts_the_stop_when_a_bar_touches_both():
     import numpy as np
     import pandas as pd
