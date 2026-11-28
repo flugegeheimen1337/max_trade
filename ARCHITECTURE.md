@@ -71,6 +71,7 @@ Freqtrade пишет zip. Внутри отчёта поля `run_id`, `backtest
 - `research/grid.py` — модель месячного грид-бота на часовых свечах.
 - `research/paper_vah.py` — бумажное наблюдение кандидата на живых публичных данных Bybit: без ключей и ордеров, состояние в `user_data/research/paper/vah` и `paper/squeeze`.
 - `research/levels.py` и `research/paper_levels.py` — пробой, ретест и отскок от уровней с риском 1% и потолком объёма ×10. Бумажные книги в `user_data/research/paper/`.
+- `research/imbalance.py` — съём стопа за подтверждённым экстремумом и перекрытие трёхсвечного имбаланса, тейк 2R.
 - `research/book_recorder.py` — минутный архив публичного стакана (1000 уровней, около ±0,5%) в `user_data/research/book`.
 - `research/portfolio.py` — дневные портфельные тесты: веса на закрытие дня, удержание на следующий день, funding и комиссия на оборот. Holdout запускается только для гипотез, прошедших предыдущие окна.
 
