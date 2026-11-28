@@ -28,6 +28,7 @@ UNIVERSE_FILE = RESEARCH_DIR / "universe" / "latest.json"
 RESULTS_FILE = RESEARCH_DIR / "results.jsonl"
 PIT_FILE = RESEARCH_DIR / "universe" / "pit.json"
 SPOT_DIR = RESEARCH_DIR / "market" / "spot"
+HISTORY_DIR = RESEARCH_DIR / "market" / "bybit_all"
 CONTAINER_ROOT = "/freqtrade/user_data"
 STRATEGIES = (
     "FtEmaTrend",
@@ -181,25 +182,37 @@ def cmd_events(timeframes: list[str], window: str) -> int:
     )
 
 
-def cmd_scan(timeframes: list[str]) -> int:
+def data_source(research: dict, wide: bool) -> tuple[str, str, list[str]]:
+    """Container datadir, universe file and pairs for the 28 candidates or all Bybit perpetuals."""
+    if not wide:
+        return (f"{CONTAINER_ROOT}/data/{research['exchange']}", container_path(PIT_FILE), listed_candidates())
+    universe = HISTORY_DIR / "pit.json"
+    if not universe.exists():
+        raise SystemExit("Run ./scripts/futures.sh history instruments|daily|pit|hourly first.")
+    months = json.loads(universe.read_text(encoding="utf-8"))["months"]
+    pairs = sorted({pair for members in months.values() for pair in members})
+    return container_path(HISTORY_DIR), container_path(universe), pairs
+
+
+def cmd_scan(timeframes: list[str], wide: bool = False) -> int:
     research = load_research()
     win = windows(research)
     confirmation = f"{win['development'].split('-')[0]}-{win['validation'].split('-')[1]}"
     path = RESEARCH_DIR / "configs" / "scan.json"
     write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
-    return compose_run(
-        ["-m", "research.signal_scan", "--datadir", f"{CONTAINER_ROOT}/data/{research['exchange']}",
-         "--oi-dir", container_path(RESEARCH_DIR / "market" / "open_interest"),
-         "--pairs", *listed_candidates(), "--timeframes", *timeframes,
-         "--discovery", win["early"], "--confirmation", confirmation,
-         "--fee", str(research["fees"]["taker"]),
-         "--out", container_path(RESEARCH_DIR / "scan" / "signals.json")],
-        path,
-        entrypoint="python3",
-    )
+    datadir, universe, pairs = data_source(research, wide)
+    args = ["-m", "research.signal_scan", "--datadir", datadir,
+            "--oi-dir", container_path(RESEARCH_DIR / "market" / "open_interest"),
+            "--pairs", *pairs, "--timeframes", *timeframes,
+            "--discovery", win["early"], "--confirmation", confirmation,
+            "--fee", str(research["fees"]["taker"]),
+            "--out", container_path(RESEARCH_DIR / "scan" / ("signals-wide.json" if wide else "signals.json"))]
+    if wide:
+        args += ["--universe", universe]
+    return compose_run(args, path, entrypoint="python3")
 
 
-def cmd_portfolio(holdout: list[str], strategies: list[str], name: str) -> int:
+def cmd_portfolio(holdout: list[str], strategies: list[str], name: str, wide: bool = False, k: int = 3) -> int:
     research = load_research()
     win = windows(research)
     labels = ["holdout"] if holdout else ["early", "development", "validation"]
@@ -207,9 +220,9 @@ def cmd_portfolio(holdout: list[str], strategies: list[str], name: str) -> int:
     out = folder / (f"{name}-holdout.json" if holdout else f"{name}.json")
     path = RESEARCH_DIR / "configs" / "portfolio.json"
     write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
-    args = ["-m", "research.portfolio", "--datadir", f"{CONTAINER_ROOT}/data/{research['exchange']}",
-            "--universe", container_path(PIT_FILE), "--pairs", *listed_candidates(),
-            "--spot-dir", container_path(SPOT_DIR),
+    datadir, universe, pairs = data_source(research, wide)
+    args = ["-m", "research.portfolio", "--datadir", datadir, "--universe", universe, "--pairs", *pairs,
+            "--spot-dir", container_path(SPOT_DIR), "--k", str(k),
             "--windows", *[f"{label}={win[label]}" for label in labels],
             "--fee", str(research["fees"]["taker"]), "--stress-fee", str(research["fees"]["stress"]),
             "--out", container_path(out)]
@@ -218,6 +231,14 @@ def cmd_portfolio(holdout: list[str], strategies: list[str], name: str) -> int:
     if holdout:
         args += ["--holdout", *holdout, "--previous", container_path(folder / f"{name}.json")]
     return compose_run(args, path, entrypoint="python3")
+
+
+def cmd_history(step: str, shard: str = "0/1") -> int:
+    research = load_research()
+    path = RESEARCH_DIR / "configs" / "history.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    return compose_run(["-m", "research.bybit_history", step, "--out", container_path(HISTORY_DIR), "--shard", shard],
+                       path, entrypoint="python3")
 
 
 def windows(research: dict) -> dict[str, str]:
@@ -373,10 +394,16 @@ def main(argv: list[str] | None = None) -> int:
     oi.add_argument("--start", help="YYYYMMDD, defaults to history_start")
     scan = sub.add_parser("scan")
     scan.add_argument("--timeframes", nargs="+", default=["15m", "1h", "4h"])
+    scan.add_argument("--wide", action="store_true", help="all Bybit perpetuals from the history step")
+    history = sub.add_parser("history", help="all Bybit USDT perpetuals, active and closed")
+    history.add_argument("step", choices=("instruments", "daily", "pit", "hourly"))
+    history.add_argument("--shard", default="0/1", help="i/n for parallel hourly downloads")
     portfolio = sub.add_parser("portfolio")
     portfolio.add_argument("--holdout", nargs="*", default=[], help="strategies that passed, run once on holdout")
     portfolio.add_argument("--strategies", nargs="*", default=[])
     portfolio.add_argument("--name", default="results", help="results file name in user_data/research/portfolio")
+    portfolio.add_argument("--wide", action="store_true", help="all Bybit perpetuals from the history step")
+    portfolio.add_argument("--k", type=int, default=3, help="coins per leg in ranked strategies")
     pit = sub.add_parser("pit-universe")
     pit.add_argument("--top", type=int, default=12)
     events = sub.add_parser("events")
@@ -402,9 +429,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "open-interest":
         return cmd_open_interest(pair_set(args.set), args.start)
     if args.command == "scan":
-        return cmd_scan(args.timeframes)
+        return cmd_scan(args.timeframes, args.wide)
+    if args.command == "history":
+        return cmd_history(args.step, args.shard)
     if args.command == "portfolio":
-        return cmd_portfolio(args.holdout, args.strategies, args.name)
+        return cmd_portfolio(args.holdout, args.strategies, args.name, args.wide, args.k)
     if args.command == "pit-universe":
         return cmd_pit_universe(args.top)
     if args.command == "events":

@@ -218,7 +218,8 @@ def summarise(events: pd.DataFrame, fee: float) -> pd.DataFrame:
 def scan_window(args, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
     frames = []
     for timeframe in args.timeframes:
-        minutes = {"15m": 15, "1h": 60, "4h": 240}[timeframe]
+        minutes = {"15m": 15, "1h": 60, "4h": 240, "1d": 1440}[timeframe]
+        min_rows = 300 if timeframe == "1d" else 800
         for pair in args.pairs:
             name = pair.replace("/", "_").replace(":", "_")
             path = args.datadir / "futures" / f"{name}-{timeframe}-futures.feather"
@@ -227,11 +228,14 @@ def scan_window(args, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
             df = pd.read_feather(path)
             warm = start - pd.Timedelta(minutes=minutes * 600)
             df = df[(df["date"] >= warm) & (df["date"] < end)].reset_index(drop=True)
-            if len(df) < 800:
+            if len(df) < min_rows:
                 continue
             signals = {**candle_signals(df), **indicator_signals(df),
                        **market_signals(df, args.datadir, args.oi_dir, pair, 1440 // minutes)}
             inside = (df["date"] >= start).to_numpy()
+            if args.universe_months is not None:
+                months = df["date"].dt.strftime("%Y-%m")
+                inside &= months.map(lambda m: pair in args.universe_months.get(m, ())).to_numpy(dtype=bool)
             signals = {k: v & inside for k, v in signals.items()}
             events = collect(df, signals, pair, timeframe)
             for column in ("signal", "timeframe", "pair"):
@@ -256,7 +260,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fee", type=float, required=True)
     parser.add_argument("--fdr", type=float, default=0.05)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--universe", type=Path, help="count events only while the pair is in its month's set")
     args = parser.parse_args(argv)
+    args.universe_months = None
+    if args.universe:
+        months = json.loads(args.universe.read_text(encoding="utf-8"))["months"]
+        args.universe_months = {month: set(pairs) for month, pairs in months.items()}
     windows = {}
     for label, value in (("discovery", args.discovery), ("confirmation", args.confirmation)):
         a, b = value.split("-")

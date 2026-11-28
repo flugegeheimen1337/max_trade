@@ -259,6 +259,48 @@ def test_carry_earns_basis_change_and_funding_and_pays_both_legs():
     assert daily["cost"].tolist() == pytest.approx([0.0, 0.5 * 0.00155, 0.0])
 
 
+class FakeBybit:
+    """Serves hourly klines newest first, at most `limit` per call, like the v5 API."""
+
+    def __init__(self, timestamps):
+        self.timestamps = sorted(timestamps)
+        self.calls = 0
+
+    def publicGetV5MarketKline(self, params):
+        self.calls += 1
+        inside = [t for t in self.timestamps if params["start"] <= t <= params["end"]]
+        page = sorted(inside, reverse=True)[: params["limit"]]
+        return {"result": {"list": [[str(t), "1", "2", "0.5", "1.5", "10", "15"] for t in page]}}
+
+
+def test_kline_pages_cover_the_whole_range_without_duplicates(monkeypatch):
+    from research import bybit_history
+
+    monkeypatch.setattr(bybit_history, "KLINE_PAGE", 4)
+    hour = bybit_history.HOUR_MS
+    fake = FakeBybit([i * hour for i in range(10)])
+    df = bybit_history.klines(fake, "XUSDT", "60", 0, 9 * hour, hour)
+    assert len(df) == 10
+    assert df["date"].is_monotonic_increasing
+    assert fake.calls == 3
+
+
+def test_resample_and_names_follow_freqtrade_layout():
+    import pandas as pd
+
+    from research.bybit_history import file_stem, pair_of, resample
+
+    dates = pd.date_range("2024-01-01", periods=8, freq="h", tz="UTC")
+    hourly = pd.DataFrame({"date": dates, "open": range(8), "high": range(1, 9), "low": range(8),
+                           "close": range(1, 9), "volume": [1.0] * 8})
+    four = resample(hourly, "4h")
+    assert four["open"].tolist() == [0, 4]
+    assert four["close"].tolist() == [4, 8]
+    assert four["volume"].tolist() == [4.0, 4.0]
+    assert pair_of("1000PEPEUSDT") == "1000PEPE/USDT:USDT"
+    assert file_stem("LUNAUSDT") == "LUNA_USDT_USDT"
+
+
 def test_weekly_hold_and_universe_of_the_holding_day():
     import pandas as pd
 

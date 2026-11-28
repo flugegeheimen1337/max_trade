@@ -102,16 +102,22 @@ def portfolio_returns(weights: pd.DataFrame, closes: pd.DataFrame, funding: pd.D
 
 
 def strategy_weights(name: str, closes: pd.DataFrame, funding: pd.DataFrame, eligible: pd.DataFrame,
-                     start: pd.Timestamp) -> pd.DataFrame:
+                     start: pd.Timestamp, k: int = 3) -> pd.DataFrame:
     if name == "funding_carry":
         score = funding.rolling(3).mean()
-        return rank_long_short(score, eligible & closes.notna(), 3, long_high=False)
+        return rank_long_short(score, eligible & closes.notna(), k, long_high=False)
+    if name == "funding_carry_weekly":
+        score = funding.rolling(3).mean()
+        return hold_every(rank_long_short(score, eligible, k, long_high=False), 7, start)
     if name == "xs_momentum_weekly":
         score = closes / closes.shift(28) - 1
-        return hold_every(rank_long_short(score, eligible, 3, long_high=True), 7, start)
+        return hold_every(rank_long_short(score, eligible, k, long_high=True), 7, start)
     if name == "xs_reversal_weekly":
         score = closes / closes.shift(7) - 1
-        return hold_every(rank_long_short(score, eligible, 3, long_high=False), 7, start)
+        return hold_every(rank_long_short(score, eligible, k, long_high=False), 7, start)
+    if name == "low_vol_weekly":
+        score = closes.pct_change(fill_method=None).rolling(28).std()
+        return hold_every(rank_long_short(score, eligible, k, long_high=False), 7, start)
     if name == "ts_momentum_weekly":
         score = closes / closes.shift(28) - 1
         valid = eligible & score.notna()
@@ -275,6 +281,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--spot-dir", type=Path, action="append", default=[])
     parser.add_argument("--strategies", nargs="+", default=list(STRATEGIES))
     parser.add_argument("--skip-hours", action="store_true")
+    parser.add_argument("--k", type=int, default=3, help="coins per leg in ranked strategies")
     parser.add_argument("--pairs", nargs="+", required=True)
     parser.add_argument("--windows", nargs="+", required=True, help="label=YYYYMMDD-YYYYMMDD")
     parser.add_argument("--fee", type=float, required=True)
@@ -306,7 +313,7 @@ def main(argv: list[str] | None = None) -> int:
             elif name == "cash_and_carry_wide":
                 daily = cash_and_carry_wide(args.spot_dir + [args.datadir], closes, funding, eligible, fee, spot_fee)
             else:
-                weights = strategy_weights(name, closes, funding, eligible, first)
+                weights = strategy_weights(name, closes, funding, eligible, first, args.k)
                 daily = portfolio_returns(weights, closes, funding, fee)
             result[label] = {w: metrics(daily, *span) for w, span in windows.items()}
         if not args.holdout and name != "btc_hold":
