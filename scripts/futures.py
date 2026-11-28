@@ -277,12 +277,12 @@ def cmd_trades(holdout: str | None, only: str | None = None) -> int:
     return compose_run(args, path, entrypoint="python3")
 
 
-def cmd_paper(command: str) -> int:
+def cmd_paper(command: str, strategy: str = "vah") -> int:
     research = load_research()
     path = RESEARCH_DIR / "configs" / "paper.json"
     write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
-    return compose_run(["-m", "research.paper_vah", command, "--out", container_path(RESEARCH_DIR / "paper" / "vah")],
-                       path, entrypoint="python3")
+    return compose_run(["-m", "research.paper_vah", command, "--strategy", strategy,
+                        "--out", container_path(RESEARCH_DIR / "paper" / strategy)], path, entrypoint="python3")
 
 
 def cmd_analog(holdout: str | None) -> int:
@@ -301,7 +301,7 @@ def cmd_analog(holdout: str | None) -> int:
     return compose_run(args, path, entrypoint="python3")
 
 
-def cmd_events(family: str, holdout: str | None) -> int:
+def cmd_families(family: str, holdout: str | None) -> int:
     research = load_research()
     win = windows(research)
     datadir, universe, _ = data_source(research, True)
@@ -484,13 +484,14 @@ def main(argv: list[str] | None = None) -> int:
     history = sub.add_parser("history", help="all Bybit USDT perpetuals, active and closed")
     history.add_argument("step", choices=("instruments", "daily", "pit", "hourly", "listing-funding"))
     history.add_argument("--shard", default="0/1", help="i/n for parallel hourly downloads")
-    events = sub.add_parser("events", help="iteration 12 event families as trades")
-    events.add_argument("family", choices=("listings", "btc_lag", "time", "cascade", "ml", "analog_long"))
-    events.add_argument("--holdout", help="the configuration chosen in the earlier run")
+    families = sub.add_parser("families", help="iteration 12 event families as trades")
+    families.add_argument("family", choices=("listings", "btc_lag", "time", "cascade", "ml", "analog_long"))
+    families.add_argument("--holdout", help="the configuration chosen in the earlier run")
     analog = sub.add_parser("analog", help="nearest-neighbour analog forecasts on 1h")
     analog.add_argument("--holdout", help="the WxH config chosen in the earlier run")
-    paper = sub.add_parser("paper", help="paper observation of the VAH-rejection long, no orders")
+    paper = sub.add_parser("paper", help="paper observation of research candidates, no orders")
     paper.add_argument("paper_command", choices=("run", "once", "status"))
+    paper.add_argument("--strategy", choices=("vah", "squeeze"), default="vah")
     grid = sub.add_parser("grid", help="monthly grid bot on the wide universe")
     grid.add_argument("--holdout", action="store_true")
     trades = sub.add_parser("trades", help="confirmed level-scan signals traded with fixed slots")
@@ -528,12 +529,12 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_open_interest(pair_set(args.set), args.start)
     if args.command == "scan":
         return cmd_scan(args.timeframes, args.wide, args.levels)
-    if args.command == "events":
-        return cmd_events(args.family, args.holdout)
+    if args.command == "families":
+        return cmd_families(args.family, args.holdout)
     if args.command == "analog":
         return cmd_analog(args.holdout)
     if args.command == "paper":
-        return cmd_paper(args.paper_command)
+        return cmd_paper(args.paper_command, args.strategy)
     if args.command == "grid":
         return cmd_grid(args.holdout)
     if args.command == "trades":

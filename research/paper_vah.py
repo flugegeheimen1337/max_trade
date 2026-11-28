@@ -1,7 +1,9 @@
-"""Paper observation of the 1h VAH-rejection long on live public Bybit data.
+"""Paper observation of research candidates on live public Bybit data.
 
 No keys, no orders: every hour it reads public candles, books paper trades and
-writes them to disk. See docs/paper-vah-protocol.md.
+writes them to disk. Strategies:
+  vah      1h VAH-rejection long, 24 hours (docs/paper-vah-protocol.md)
+  squeeze  4h squeeze break-down short, 4 bars (docs/futures-iteration-12-protocol.md, part 7)
 """
 
 from __future__ import annotations
@@ -10,14 +12,16 @@ import argparse
 import csv
 import json
 import time
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 import pandas as pd
 
 from research.bybit_history import _exchange, funding, instruments, klines
-from research.signal_scan import value_area
+from research.signal_scan import indicator_signals, value_area
 
 HOUR_MS = 3_600_000
 DAY_MS = 86_400_000
@@ -72,6 +76,37 @@ def month_universe(exchange, month_start: pd.Timestamp) -> list[str]:
     return [symbol for _, symbol in ranked[:TOP]]
 
 
+@dataclass(frozen=True)
+class Strategy:
+    interval: str
+    bar_hours: int
+    history_bars: int
+    hold_bars: int
+    direction: int
+    signal: Callable[[pd.DataFrame, dict, str, pd.Timestamp], float | None]
+
+
+def vah_signal(closed: pd.DataFrame, state: dict, symbol: str, hour: pd.Timestamp) -> float | None:
+    cache = state["levels"]["vah"]
+    if symbol not in cache:
+        levels = levels_before(closed, hour.floor("D"))
+        cache[symbol] = levels[1] if levels else None
+    vah = cache[symbol]
+    return vah if vah is not None and rejected_vah(closed.tail(2), vah) else None
+
+
+def squeeze_signal(closed: pd.DataFrame, state: dict, symbol: str, hour: pd.Timestamp) -> float | None:
+    frame = closed.reset_index(drop=True)
+    fired = indicator_signals(frame)["squeeze_break_down"].fillna(False)
+    return float(frame["close"].iloc[-1]) if bool(fired.iloc[-1]) else None
+
+
+STRATEGIES = {
+    "vah": Strategy("60", 1, PROFILE_HOURS + 48, HOLD_HOURS, 1, vah_signal),
+    "squeeze": Strategy("240", 4, 300, 4, -1, squeeze_signal),
+}
+
+
 class Book:
     def __init__(self, folder: Path):
         self.folder = folder
@@ -94,10 +129,10 @@ class Book:
             writer.writerow(trade)
 
 
-def step(exchange, book: Book, now: datetime) -> None:
+def step(exchange, book: Book, now: datetime, strategy: Strategy = STRATEGIES["vah"]) -> None:
     state = book.state
     hour = pd.Timestamp(now).floor("h")
-    if state["last_hour"] == str(hour) or state["stopped"]:
+    if state["last_hour"] == str(hour) or state["stopped"] or hour.hour % strategy.bar_hours:
         return
     state["started"] = state["started"] or str(hour)
     month = hour.strftime("%Y-%m")
@@ -109,9 +144,10 @@ def step(exchange, book: Book, now: datetime) -> None:
     if state["levels"].get("day") != day:
         state["levels"] = {"day": day, "vah": {}}
     hour_ms = int(hour.timestamp() * 1000)
+    bar_ms = strategy.bar_hours * HOUR_MS
     candles = {}
     for symbol in set(members) | {t["symbol"] for t in state["open"]}:
-        frame = klines(exchange, symbol, "60", hour_ms - (PROFILE_HOURS + 48) * HOUR_MS, hour_ms, HOUR_MS)
+        frame = klines(exchange, symbol, strategy.interval, hour_ms - strategy.history_bars * bar_ms, hour_ms, bar_ms)
         candles[symbol] = frame
     still_open = []
     for trade in state["open"]:
@@ -125,7 +161,8 @@ def step(exchange, book: Book, now: datetime) -> None:
         rates = funding(exchange, trade["symbol"], int(pd.Timestamp(trade["entry_time"]).timestamp() * 1000) + 1,
                         int(exit_time.timestamp() * 1000))
         paid = float(rates["funding_rate"].sum()) if len(rates) else 0.0
-        net = exit_price / trade["entry_price"] - 1 - paid - 2 * FEE
+        side = trade.get("direction", 1)
+        net = side * (exit_price / trade["entry_price"] - 1) - side * paid - 2 * FEE
         pnl = trade["notional"] * net
         state["equity"] += pnl
         state["peak"] = max(state["peak"], state["equity"])
@@ -142,20 +179,17 @@ def step(exchange, book: Book, now: datetime) -> None:
         frame = candles[symbol]
         closed = frame[frame["date"] < hour]
         current = frame[frame["date"] == hour]
-        if len(closed) < PROFILE_HOURS + 2 or current.empty:
+        if len(closed) < strategy.history_bars - 48 // strategy.bar_hours or current.empty:
             continue
-        if symbol not in state["levels"]["vah"]:
-            levels = levels_before(closed, hour.floor("D"))
-            state["levels"]["vah"][symbol] = levels[1] if levels else None
-        vah = state["levels"]["vah"][symbol]
-        if vah is None or not rejected_vah(closed.tail(2), vah):
+        level = strategy.signal(closed, state, symbol, hour)
+        if level is None:
             continue
         entry = float(current["open"].iloc[0])
-        state["open"].append({"symbol": symbol, "entry_time": str(hour), "entry_price": entry, "vah": vah,
-                              "notional": SLOT * CAPITAL,
-                              "exit_due": str(hour + pd.Timedelta(hours=HOLD_HOURS))})
+        state["open"].append({"symbol": symbol, "entry_time": str(hour), "entry_price": entry, "vah": level,
+                              "direction": strategy.direction, "notional": SLOT * CAPITAL,
+                              "exit_due": str(hour + pd.Timedelta(hours=strategy.hold_bars * strategy.bar_hours))})
         held.add(symbol)
-        print(f"{hour} entry {symbol} price={entry} vah={vah:.6g}", flush=True)
+        print(f"{hour} entry {symbol} side={strategy.direction:+d} price={entry} level={level:.6g}", flush=True)
     state["last_hour"] = str(hour)
     book.save()
 
@@ -178,6 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Paper observation, no orders.")
     parser.add_argument("command", choices=("run", "once", "status"))
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--strategy", choices=tuple(STRATEGIES), default="vah")
     args = parser.parse_args(argv)
     book = Book(args.out)
     if args.command == "status":
@@ -186,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
     exchange = _exchange()
     while True:
         try:
-            step(exchange, book, datetime.now(UTC))
+            step(exchange, book, datetime.now(UTC), STRATEGIES[args.strategy])
         except Exception as error:  # keep observing through transient API errors
             print(f"{datetime.now(UTC).isoformat()} error: {error!r}", flush=True)
         if args.command == "once":
