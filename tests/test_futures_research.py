@@ -301,6 +301,22 @@ def test_resample_and_names_follow_freqtrade_layout():
     assert file_stem("LUNAUSDT") == "LUNA_USDT_USDT"
 
 
+def test_signal_short_is_flat_when_every_member_is_flagged():
+    import pandas as pd
+
+    from research.portfolio import signal_short_weights
+
+    index = pd.date_range("2024-01-01", periods=2, freq="D", tz="UTC")
+    closes = pd.DataFrame({"A": [1.0, 1.0], "B": [1.0, 1.0], "C": [1.0, 1.0]}, index=index)
+    eligible = closes.notna()
+    flags = pd.DataFrame({"A": [True, True], "B": [False, True], "C": [False, True]}, index=index)
+    weights = signal_short_weights(flags, eligible, closes, neutral=True)
+    assert weights.iloc[0].tolist() == pytest.approx([-0.5, 0.25, 0.25])
+    assert weights.iloc[1].abs().sum() == 0
+    short_only = signal_short_weights(flags, eligible, closes, neutral=False)
+    assert short_only.iloc[1].tolist() == pytest.approx([-1 / 3] * 3)
+
+
 def test_weekly_hold_and_universe_of_the_holding_day():
     import pandas as pd
 

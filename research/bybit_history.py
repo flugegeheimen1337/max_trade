@@ -37,6 +37,19 @@ def file_stem(symbol: str) -> str:
     return f"{symbol.removesuffix('USDT')}_USDT_USDT"
 
 
+def _call(method, params: dict, attempts: int = 6) -> dict:
+    import ccxt
+
+    for attempt in range(attempts):
+        try:
+            return method(params)
+        except (ccxt.RateLimitExceeded, ccxt.NetworkError):
+            if attempt == attempts - 1:
+                raise
+            time.sleep(2 ** attempt * 2)
+    raise AssertionError("unreachable")
+
+
 def _exchange():
     import ccxt
 
@@ -51,7 +64,7 @@ def instruments(exchange) -> list[dict]:
             params = {"category": "linear", "status": status, "limit": 1000}
             if cursor:
                 params["cursor"] = cursor
-            result = exchange.publicGetV5MarketInstrumentsInfo(params)["result"]
+            result = _call(exchange.publicGetV5MarketInstrumentsInfo, params)["result"]
             for item in result["list"]:
                 if item["quoteCoin"] == "USDT" and item["contractType"] == "LinearPerpetual":
                     delivery = int(item.get("deliveryTime") or 0)
@@ -67,7 +80,7 @@ def klines(exchange, symbol: str, interval: str, start_ms: int, end_ms: int, ste
     rows: dict[int, list] = {}
     cursor = end_ms
     while cursor >= start_ms:
-        items = exchange.publicGetV5MarketKline({
+        items = _call(exchange.publicGetV5MarketKline, {
             "category": "linear", "symbol": symbol, "interval": interval,
             "start": start_ms, "end": cursor, "limit": KLINE_PAGE,
         })["result"]["list"]
@@ -93,7 +106,7 @@ def funding(exchange, symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
     rows: dict[int, float] = {}
     cursor = end_ms
     while cursor >= start_ms:
-        items = exchange.publicGetV5MarketFundingHistory({
+        items = _call(exchange.publicGetV5MarketFundingHistory, {
             "category": "linear", "symbol": symbol, "startTime": start_ms, "endTime": cursor,
             "limit": FUNDING_PAGE,
         })["result"]["list"]
