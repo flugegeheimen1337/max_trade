@@ -3,11 +3,41 @@
   "quote": "USDT",
   "settle": "USDT",
   "candidates": {
-    "CORE": ["BTC", "ETH", "SOL", "BNB", "XRP"],
-    "LIQUID": ["ADA", "AVAX", "SUI", "APT", "NEAR", "TON", "TRX", "LINK", "DOGE", "LTC"],
+    "CORE": [
+      "BTC",
+      "ETH",
+      "SOL",
+      "BNB",
+      "XRP"
+    ],
+    "LIQUID": [
+      "ADA",
+      "AVAX",
+      "SUI",
+      "APT",
+      "NEAR",
+      "TON",
+      "TRX",
+      "LINK",
+      "DOGE",
+      "LTC"
+    ],
     "SECTOR": [
-      "ARB", "OP", "STRK", "UNI", "AAVE", "CRV", "INJ", "DOT", "ATOM", "FIL",
-      "RENDER", "TIA", "FET", "TAO", "BCH"
+      "ARB",
+      "OP",
+      "STRK",
+      "UNI",
+      "AAVE",
+      "CRV",
+      "INJ",
+      "DOT",
+      "ATOM",
+      "FIL",
+      "RENDER",
+      "TIA",
+      "FET",
+      "TAO",
+      "BCH"
     ]
   },
   "filters": {
@@ -18,14 +48,35 @@
     "high_volatility_annualized": 1.0
   },
   "first_wave_size": 15,
-  "timeframes": ["5m", "15m", "1h"],
+  "timeframes": [
+    "5m",
+    "15m",
+    "1h"
+  ],
   "regime_timeframe": "4h",
   "history_start": "20230101",
-  "split": {"development": 0.6, "validation": 0.2, "holdout": 0.2},
-  "fees": {"taker": 0.00055, "maker": 0.0002, "stress": 0.001},
-  "leverages": [1, 2, 3, 5, 7, 10],
+  "split": {
+    "development": 0.6,
+    "validation": 0.2,
+    "holdout": 0.2
+  },
+  "fees": {
+    "taker": 0.00055,
+    "maker": 0.0002,
+    "stress": 0.001
+  },
+  "leverages": [
+    1,
+    2,
+    3,
+    5,
+    7,
+    10
+  ],
   "notional_per_trade_usdt": 100,
   "max_open_trades": 5,
   "wallet_usdt": 1000,
-  "price_stop": 0.04
+  "price_stop": 0.04,
+  "early_window": "20210101-20230101",
+  "pit_start": "20200401"
 }

@@ -109,7 +109,7 @@ def cmd_universe() -> int:
     )
 
 
-def cmd_download(timeframes: list[str], timerange: str | None, pairs: list[str]) -> int:
+def cmd_download(timeframes: list[str], timerange: str | None, pairs: list[str], prepend: bool = False) -> int:
     research = load_research()
     path = RESEARCH_DIR / "configs" / "download.json"
     write_json(path, render(research, pairs, "15m", 1.0, research["fees"]["taker"]))
@@ -124,18 +124,19 @@ def cmd_download(timeframes: list[str], timerange: str | None, pairs: list[str])
             "--timerange", timerange or f"{research['history_start']}-",
             "--data-format-ohlcv", "feather",
             "--datadir", f"{CONTAINER_ROOT}/data/{research['exchange']}",
+            *(["--prepend"] if prepend else []),
         ],
         path,
     )
 
 
-def cmd_open_interest(pairs: list[str]) -> int:
+def cmd_open_interest(pairs: list[str], start: str | None = None) -> int:
     research = load_research()
     path = RESEARCH_DIR / "configs" / "open_interest.json"
     write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
     return compose_run(
         ["-m", "research.open_interest", "--pairs", *pairs,
-         "--start", research["history_start"],
+         "--start", start or research["history_start"],
          "--out", container_path(RESEARCH_DIR / "market" / "open_interest")],
         path,
         entrypoint="python3",
@@ -149,7 +150,7 @@ def cmd_pit_universe(top: int) -> int:
     filters = research["filters"]
     return compose_run(
         ["-m", "research.pit_universe", "--datadir", f"{CONTAINER_ROOT}/data/{research['exchange']}",
-         "--scan", container_path(UNIVERSE_FILE), "--start", research["history_start"],
+         "--scan", container_path(UNIVERSE_FILE), "--start", research.get("pit_start", research["history_start"]),
          "--top", str(top), "--min-age-days", str(int(filters["min_listing_age_days"])),
          "--min-turnover", str(filters["min_avg_daily_turnover_usdt"]),
          "--out", container_path(PIT_FILE)],
@@ -175,10 +176,30 @@ def cmd_events(timeframes: list[str], window: str) -> int:
     )
 
 
+def cmd_scan(timeframes: list[str]) -> int:
+    research = load_research()
+    win = windows(research)
+    confirmation = f"{win['development'].split('-')[0]}-{win['validation'].split('-')[1]}"
+    path = RESEARCH_DIR / "configs" / "scan.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    return compose_run(
+        ["-m", "research.signal_scan", "--datadir", f"{CONTAINER_ROOT}/data/{research['exchange']}",
+         "--oi-dir", container_path(RESEARCH_DIR / "market" / "open_interest"),
+         "--pairs", *listed_candidates(), "--timeframes", *timeframes,
+         "--discovery", win["early"], "--confirmation", confirmation,
+         "--fee", str(research["fees"]["taker"]),
+         "--out", container_path(RESEARCH_DIR / "scan" / "signals.json")],
+        path,
+        entrypoint="python3",
+    )
+
+
 def windows(research: dict) -> dict[str, str]:
     start = datetime.strptime(research["history_start"], "%Y%m%d").date()
     end = datetime.now(UTC).date() - timedelta(days=1)
-    return split_windows(start, end, research["split"])
+    result = split_windows(start, end, research["split"])
+    result["early"] = research["early_window"]
+    return result
 
 
 def completed_runs() -> set[str]:
@@ -319,8 +340,12 @@ def main(argv: list[str] | None = None) -> int:
     download.add_argument("--timeframes", nargs="+", default=["5m", "15m", "1h", "4h"])
     download.add_argument("--timerange")
     download.add_argument("--set", choices=("first_wave", "listed"), default="first_wave")
+    download.add_argument("--prepend", action="store_true", help="extend existing data backwards")
     oi = sub.add_parser("open-interest")
     oi.add_argument("--set", choices=("first_wave", "listed"), default="first_wave")
+    oi.add_argument("--start", help="YYYYMMDD, defaults to history_start")
+    scan = sub.add_parser("scan")
+    scan.add_argument("--timeframes", nargs="+", default=["15m", "1h", "4h"])
     pit = sub.add_parser("pit-universe")
     pit.add_argument("--top", type=int, default=12)
     events = sub.add_parser("events")
@@ -330,7 +355,7 @@ def main(argv: list[str] | None = None) -> int:
     screen.add_argument("--strategies", nargs="+", default=list(STRATEGIES))
     screen.add_argument("--timeframes", nargs="+", default=["15m", "1h"])
     screen.add_argument("--leverages", nargs="+", type=float, default=[1.0])
-    screen.add_argument("--window", choices=("development", "validation", "holdout"), default="development")
+    screen.add_argument("--window", choices=("early", "development", "validation", "holdout"), default="development")
     screen.add_argument("--fee", choices=("taker", "stress", "zero"), default="taker")
     screen.add_argument("--workers", type=int, default=4)
     screen.add_argument("--universe", choices=("first_wave", "pit"), default="first_wave")
@@ -342,9 +367,11 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(windows(load_research()), indent=2))
         return 0
     if args.command == "download":
-        return cmd_download(args.timeframes, args.timerange, pair_set(args.set))
+        return cmd_download(args.timeframes, args.timerange, pair_set(args.set), args.prepend)
     if args.command == "open-interest":
-        return cmd_open_interest(pair_set(args.set))
+        return cmd_open_interest(pair_set(args.set), args.start)
+    if args.command == "scan":
+        return cmd_scan(args.timeframes)
     if args.command == "pit-universe":
         return cmd_pit_universe(args.top)
     if args.command == "events":
