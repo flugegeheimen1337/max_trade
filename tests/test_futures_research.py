@@ -217,3 +217,42 @@ def test_benjamini_hochberg_keeps_only_strong_pvalues():
 
     pvalues = np.array([0.001, 0.008, 0.039, 0.041, 0.6])
     assert bh_reject(pvalues, 0.05).tolist() == [True, True, False, False, False]
+
+
+def test_midnight_funding_belongs_to_the_previous_day():
+    import pandas as pd
+
+    from research.portfolio import funding_by_day
+
+    dates = pd.to_datetime(["2024-01-01 08:00", "2024-01-01 16:00", "2024-01-02 00:00", "2024-01-02 08:00"], utc=True)
+    daily = funding_by_day(pd.DataFrame({"date": dates, "funding_rate": [0.1, 0.2, 0.3, 0.4]}))
+    assert daily.iloc[0] == pytest.approx(0.6)
+    assert daily.iloc[1] == pytest.approx(0.4)
+
+
+def test_portfolio_weights_apply_next_day_and_shorts_receive_funding():
+    import pandas as pd
+
+    from research.portfolio import portfolio_returns
+
+    index = pd.date_range("2024-01-01", periods=3, freq="D", tz="UTC")
+    closes = pd.DataFrame({"A": [100.0, 110.0, 99.0]}, index=index)
+    funding = pd.DataFrame({"A": [0.0, 0.001, 0.002]}, index=index)
+    weights = pd.DataFrame({"A": [-1.0, -1.0, 0.0]}, index=index)
+    daily = portfolio_returns(weights, closes, funding, fee=0.001)
+    assert daily["gross"].tolist() == pytest.approx([0.0, -0.1 + 0.001, 0.1 + 0.002])
+    assert daily["cost"].tolist() == pytest.approx([0.0, 0.001, 0.0])
+
+
+def test_weekly_hold_and_universe_of_the_holding_day():
+    import pandas as pd
+
+    from research.portfolio import hold_every, universe_mask
+
+    index = pd.date_range("2024-01-29", periods=10, freq="D", tz="UTC")
+    weights = pd.DataFrame({"A": range(10)}, index=index, dtype=float)
+    held = hold_every(weights, 7, index[0])
+    assert held["A"].tolist() == [0, 0, 0, 0, 0, 0, 0, 7, 7, 7]
+    mask = universe_mask(index, pd.Index(["A", "B"]), {"2024-01": ["A"], "2024-02": ["B"]})
+    assert mask.loc[index[1], "A"] and not mask.loc[index[1], "B"]
+    assert mask.loc[index[2], "B"] and not mask.loc[index[2], "A"]
