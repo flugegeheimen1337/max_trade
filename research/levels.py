@@ -26,7 +26,8 @@ RISK = 0.01
 MAX_LEVERAGE = 10.0
 STRATEGIES = ("break", "retest", "reject")
 REWARDS = (2, 3)
-BAR = {"15m": pd.Timedelta(minutes=15), "1h": pd.Timedelta(hours=1), "4h": pd.Timedelta(hours=4)}
+BAR = {"15m": pd.Timedelta(minutes=15), "1h": pd.Timedelta(hours=1), "4h": pd.Timedelta(hours=4),
+       "1d": pd.Timedelta(days=1)}
 
 
 def find_levels(df: pd.DataFrame) -> list[tuple[int, float]]:

@@ -391,6 +391,27 @@ def test_sizing_liquidates_the_margin_and_respects_free_capital():
     assert full["trades"] == 1 and full["skipped"] == 1
 
 
+def test_imbalance_uses_only_a_confirmed_pivot_and_an_open_gap():
+    import pandas as pd
+
+    from research.imbalance import events_for
+
+    dates = pd.date_range("2024-01-01", periods=40, freq="h", tz="UTC")
+    df = pd.DataFrame({"date": dates, "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0})
+    df.loc[8, ["low", "close"]] = [90.0, 95.0]
+    df.loc[20, ["low", "close"]] = [89.0, 100.0]
+    swept = events_for(df)["sweep"]
+    assert any(bar == 20 and direction == 1 and stop == 89.0 for bar, direction, stop in swept)
+    assert all(bar >= 14 for bar, _, _ in swept)
+
+    gap = df.copy()
+    gap.loc[30, ["open", "high", "low", "close"]] = [100.0, 110.0, 100.0, 109.0]
+    gap.loc[31, ["open", "high", "low", "close"]] = [112.0, 113.0, 111.0, 112.0]
+    gap.loc[32, ["open", "high", "low", "close"]] = [112.0, 114.0, 105.0, 113.0]
+    found = events_for(gap)["fvg"]
+    assert any(bar == 32 and direction == 1 and stop == 101.0 for bar, direction, stop in found)
+
+
 def test_level_signal_fires_only_on_the_last_closed_bar():
     import pandas as pd
 
