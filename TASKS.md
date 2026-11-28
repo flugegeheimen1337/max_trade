@@ -39,6 +39,8 @@
 - [x] Отчёт: `docs/futures-iteration-2.md`. Кандидатов в validation по протоколу нет.
 - [x] Итерация 3: протокол и сетка FtOiBreakout 4h. Гипотеза закрыта, отчёт `docs/futures-iteration-3-4.md`.
 - [x] Итерация 4: фильтр режима BTC. Гипотеза закрыта.
+- [x] Итерация 5: история с 2020, ранний период 2021–2022, скан сигналов: `./scripts/futures.sh download --set listed --timeframes 1h 4h 15m --timerange 20200301-20230102 --prepend`, `./scripts/futures.sh scan`. Отчёт `docs/futures-iteration-5.md`, торгуемых кандидатов нет.
+- [ ] Порог комиссии для отката на 15m и модель лимитных заявок.
 - [ ] Новые данные: стакан, ликвидации, basis spot-perp.
 - [ ] Протокол для funding-спреда spot против perp.
 - [ ] Бумажные портфели. Не начинать, пока кандидат не прошёл validation.
