@@ -65,7 +65,8 @@ def signal_frames(df: pd.DataFrame) -> dict[str, tuple[np.ndarray, np.ndarray, n
 
 
 def build_trades(df: pd.DataFrame, idx: np.ndarray, sign: np.ndarray, distance: np.ndarray,
-                 rates: pd.Series, pair: str, bar: pd.Timedelta) -> pd.DataFrame:
+                 rates: pd.Series, pair: str, bar: pd.Timedelta,
+                 tp_frac: float | None = None, sl_frac: float | None = None) -> pd.DataFrame:
     empty = pd.DataFrame(columns=["entry", "exit", "net", "move", "risk", "pair"])
     if not len(idx):
         return empty
@@ -79,8 +80,12 @@ def build_trades(df: pd.DataFrame, idx: np.ndarray, sign: np.ndarray, distance: 
         if entry_bar < free_from or entry_bar >= len(df) - 1 or not dist > 0:
             continue
         entry = opens[entry_bar]
+        if sl_frac is not None and tp_frac is not None:
+            dist = sl_frac * entry
+            target = entry + direction * tp_frac * entry
+        else:
+            target = entry + REWARD * direction * dist
         stop = entry - direction * dist
-        target = entry + REWARD * direction * dist
         end = min(entry_bar + MAX_BARS, len(df) - 1)
         hi, lo = highs[entry_bar:end], lows[entry_bar:end]
         stop_hit = lo <= stop if direction > 0 else hi >= stop
@@ -110,7 +115,7 @@ def build_trades(df: pd.DataFrame, idx: np.ndarray, sign: np.ndarray, distance: 
 
 
 def account(trades: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp, cap: int | None,
-            equity0: float = 1000.0) -> dict:
+            equity0: float = 1000.0, margin: float = MARGIN) -> dict:
     """One book. `cap` is the maximum number of new trades in a UTC day; None means no daily cap."""
     inside = trades[(trades["entry"] >= start) & (trades["entry"] < end)].sort_values(["entry", "pair"])
     days = max((end - start).days, 1)
@@ -145,7 +150,7 @@ def account(trades: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp, cap: i
         day = row.entry.floor("D")
         if cap is not None and day_count.get(day, 0) >= cap:
             continue
-        notional = MARGIN * equity * LEVERAGE
+        notional = margin * equity * LEVERAGE
         used = sum(item[2] for item in open_trades)
         if notional <= 0 or used + notional > MAX_NOTIONAL * equity:
             continue

@@ -360,6 +360,24 @@ def cmd_book() -> int:
                        path, entrypoint="python3")
 
 
+def cmd_tune(holdout: str | None) -> int:
+    research = load_research()
+    win = windows(research)
+    datadir, universe, _ = data_source(research, True)
+    spans = {"early": win["early"], "discovery": win["development"], "validation": win["validation"],
+             "holdout": win["holdout"]}
+    labels = ["holdout"] if holdout else ["early", "discovery", "validation"]
+    folder = RESEARCH_DIR / "events"
+    out = folder / ("tune-holdout.json" if holdout else "tune.json")
+    path = RESEARCH_DIR / "configs" / "tune.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    args = ["-m", "research.tune", "--datadir", datadir, "--universe", universe,
+            "--windows", *[f"{label}={spans[label]}" for label in labels], "--out", container_path(out)]
+    if holdout:
+        args += ["--holdout", holdout, "--previous", container_path(folder / "tune.json")]
+    return compose_run(args, path, entrypoint="python3")
+
+
 def cmd_pace(holdout: str | None) -> int:
     research = load_research()
     win = windows(research)
@@ -580,6 +598,8 @@ def main(argv: list[str] | None = None) -> int:
     history = sub.add_parser("history", help="all Bybit USDT perpetuals, active and closed")
     history.add_argument("step", choices=("instruments", "daily", "pit", "hourly", "listing-funding", "intraday"))
     history.add_argument("--shard", default="0/1", help="i/n for parallel hourly downloads")
+    tune = sub.add_parser("tune", help="percent targets and a 1% stake on the pace signals")
+    tune.add_argument("--holdout", help="the configuration chosen in the earlier run")
     pace = sub.add_parser("pace", help="10-50 trades a day, RSI and range breaks, leverage capped at 10")
     pace.add_argument("--holdout", help="the configuration chosen in the earlier run")
     imbalance = sub.add_parser("imbalance", help="stop sweep and three-candle imbalance with 1R risk")
@@ -636,6 +656,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_open_interest(pair_set(args.set), args.start)
     if args.command == "scan":
         return cmd_scan(args.timeframes, args.wide, args.levels)
+    if args.command == "tune":
+        return cmd_tune(args.holdout)
     if args.command == "pace":
         return cmd_pace(args.holdout)
     if args.command == "imbalance":

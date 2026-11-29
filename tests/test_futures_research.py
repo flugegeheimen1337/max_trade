@@ -564,6 +564,31 @@ def test_weekly_hold_and_universe_of_the_holding_day():
     assert mask.loc[index[2], "B"] and not mask.loc[index[2], "A"]
 
 
+def test_percent_stop_is_one_percent_and_a_smaller_stake_loses_less_margin():
+    import numpy as np
+    import pandas as pd
+
+    from research.pace import account, build_trades
+
+    dates = pd.date_range("2024-01-01", periods=6, freq="h", tz="UTC")
+    df = pd.DataFrame({
+        "date": dates,
+        "open": [100.0, 100.0, 100.0, 100.0, 100.0, 100.0],
+        "high": [101.0, 101.0, 101.0, 101.0, 101.0, 101.0],
+        "low": [99.0, 99.0, 98.0, 99.0, 99.0, 99.0],
+        "close": [100.0, 100.0, 100.0, 100.0, 100.0, 100.0],
+    })
+    trades = build_trades(df, np.array([1]), np.array([1.0]), np.array([1.0]), pd.Series(dtype=float),
+                          "BTC/USDT:USDT", pd.Timedelta(hours=1), tp_frac=0.01, sl_frac=0.01)
+    assert trades.iloc[0]["move"] == pytest.approx(-0.01)
+    assert trades.iloc[0]["risk"] == pytest.approx(0.01)
+    crash = pd.DataFrame([{"entry": dates[0], "exit": dates[1], "move": -0.20, "risk": 0.01,
+                           "net": -0.20, "pair": "BTC"}])
+    small = account(crash, dates[0], dates[0] + pd.Timedelta(days=2), None, margin=0.01)
+    assert small["liquidations"] == 1
+    assert small["final"] == pytest.approx(1000 - 10 - 100 * 0.00055)
+
+
 def test_pace_book_caps_the_day_and_liquidates_past_the_stop():
     import pandas as pd
 
