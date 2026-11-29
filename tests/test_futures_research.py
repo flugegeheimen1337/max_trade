@@ -562,3 +562,31 @@ def test_weekly_hold_and_universe_of_the_holding_day():
     mask = universe_mask(index, pd.Index(["A", "B"]), {"2024-01": ["A"], "2024-02": ["B"]})
     assert mask.loc[index[1], "A"] and not mask.loc[index[1], "B"]
     assert mask.loc[index[2], "B"] and not mask.loc[index[2], "A"]
+
+
+def test_pace_book_caps_the_day_and_liquidates_past_the_stop():
+    import pandas as pd
+
+    from research.pace import LIQUIDATION, account, signal_frames
+
+    dates = pd.date_range("2024-01-01", periods=140, freq="h", tz="UTC")
+    df = pd.DataFrame({"date": dates, "open": 100.0, "high": 110.0, "low": 90.0, "close": 100.0, "volume": 1.0})
+    df.loc[100:119, ["high", "low"]] = [101.0, 99.0]
+    df.loc[120, ["open", "high", "low", "close"]] = [100.0, 112.0, 100.0, 108.0]
+    found = signal_frames(df)["range"]
+    assert any(bar == 120 and direction == 1 for bar, direction, _ in zip(*found))
+
+    day = pd.Timestamp("2024-06-01", tz="UTC")
+    rows = [{"entry": day + pd.Timedelta(minutes=i), "exit": day + pd.Timedelta(minutes=i + 1),
+             "move": 0.01, "risk": 0.01, "net": 0.01 - 0.0011, "pair": f"P{i:03d}"} for i in range(60)]
+    rows.append({"entry": day + pd.Timedelta(days=1), "exit": day + pd.Timedelta(days=1, hours=1),
+                 "move": -0.20, "risk": 0.01, "net": -0.20, "pair": "CRASH"})
+    trades = pd.DataFrame(rows)
+    end = day + pd.Timedelta(days=3)
+    capped = account(trades, day, end, 50)
+    assert capped["trades"] == 51
+    assert capped["liquidations"] == 1
+    wiped = account(trades.iloc[-1:], day, end, None)
+    assert wiped["liquidations"] == 1
+    assert wiped["final"] == pytest.approx(1000 - 50 - 500 * 0.00055)
+    assert LIQUIDATION < 0.10
