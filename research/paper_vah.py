@@ -129,6 +129,17 @@ class Book:
             writer.writerow(trade)
 
 
+def hours_due(last: str | None, now: datetime, bar_hours: int) -> list[pd.Timestamp]:
+    """Bar opens still to observe, oldest first. The bar in `last` is not repeated."""
+    end = pd.Timestamp(now).floor("h")
+    if last is None:
+        return [end]
+    start = pd.Timestamp(last) + pd.Timedelta(hours=bar_hours)
+    if start > end:
+        return []
+    return [hour for hour in pd.date_range(start, end, freq="h") if hour.hour % bar_hours == 0]
+
+
 def step(exchange, book: Book, now: datetime, strategy: Strategy = STRATEGIES["vah"]) -> None:
     state = book.state
     hour = pd.Timestamp(now).floor("h")
@@ -219,11 +230,15 @@ def main(argv: list[str] | None = None) -> int:
         status(book)
         return 0
     exchange = _exchange()
+    strategy = STRATEGIES[args.strategy]
     while True:
-        try:
-            step(exchange, book, datetime.now(UTC), STRATEGIES[args.strategy])
-        except Exception as error:  # keep observing through transient API errors
-            print(f"{datetime.now(UTC).isoformat()} error: {error!r}", flush=True)
+        now = datetime.now(UTC)
+        for hour in hours_due(book.state["last_hour"], now, strategy.bar_hours):
+            try:
+                step(exchange, book, hour.to_pydatetime(), strategy)
+            except Exception as error:  # keep observing through transient API errors
+                print(f"{datetime.now(UTC).isoformat()} error: {error!r}", flush=True)
+                break
         if args.command == "once":
             return 0
         now = datetime.now(UTC)

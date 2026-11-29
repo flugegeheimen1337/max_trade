@@ -102,6 +102,19 @@ def _close(exchange, book: Book, trade: dict, exit_time: pd.Timestamp, price: fl
           f"equity={state['equity']:.2f}", flush=True)
 
 
+def hours_due(books: dict[str, Book], now: datetime) -> list[pd.Timestamp]:
+    """Every hour from the oldest missed bar to now. `step` ignores a book that is already current."""
+    end = pd.Timestamp(now).floor("h")
+    starts = []
+    for name, book in books.items():
+        last = book.state["last_hour"]
+        starts.append(end if last is None else pd.Timestamp(last) + pd.Timedelta(hours=RULES[name][2]))
+    start = min(starts)
+    if start > end:
+        return []
+    return list(pd.date_range(start, end, freq="h"))
+
+
 def step(exchange, books: dict[str, Book], now: datetime) -> None:
     hour = pd.Timestamp(now).floor("h")
     pending = {name: book for name, book in books.items()
@@ -231,10 +244,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     exchange = _exchange()
     while True:
-        try:
-            step(exchange, books, datetime.now(UTC))
-        except Exception as error:  # keep observing through transient API errors
-            print(f"{datetime.now(UTC).isoformat()} error: {error!r}", flush=True)
+        now = datetime.now(UTC)
+        for hour in hours_due(books, now):
+            try:
+                step(exchange, books, hour.to_pydatetime())
+            except Exception as error:  # keep observing through transient API errors
+                print(f"{datetime.now(UTC).isoformat()} error: {error!r}", flush=True)
+                break
         if args.command == "once":
             return 0
         now = datetime.now(UTC)

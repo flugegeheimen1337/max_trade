@@ -391,6 +391,34 @@ def test_sizing_liquidates_the_margin_and_respects_free_capital():
     assert full["trades"] == 1 and full["skipped"] == 1
 
 
+def test_paper_catchup_fills_missed_bars_without_repeating_the_last():
+    from datetime import UTC, datetime
+
+    from research.paper_levels import RULES, hours_due as level_hours
+    from research.paper_vah import hours_due
+
+    now = datetime(2026, 11, 29, 12, 29, tzinfo=UTC)
+    due = hours_due("2026-11-28 23:00:00+00:00", now, 1)
+    assert [str(hour) for hour in (due[0], due[-1])] == [
+        "2026-11-29 00:00:00+00:00", "2026-11-29 12:00:00+00:00"]
+    assert len(due) == 13
+    assert [str(hour) for hour in hours_due("2026-11-28 20:00:00+00:00", now, 4)] == [
+        "2026-11-29 00:00:00+00:00", "2026-11-29 04:00:00+00:00",
+        "2026-11-29 08:00:00+00:00", "2026-11-29 12:00:00+00:00"]
+    assert hours_due("2026-11-29 12:00:00+00:00", now, 1) == []
+
+    class Book:
+        def __init__(self, last):
+            self.state = {"last_hour": last}
+
+    books = {name: Book("2026-11-28 23:00:00+00:00" if RULES[name][2] == 1 else "2026-11-28 20:00:00+00:00")
+             for name in RULES}
+    caught = level_hours(books, now)
+    assert str(caught[0]) == "2026-11-29 00:00:00+00:00"
+    assert str(caught[-1]) == "2026-11-29 12:00:00+00:00"
+    assert len(caught) == 13
+
+
 def test_imbalance_uses_only_a_confirmed_pivot_and_an_open_gap():
     import pandas as pd
 
