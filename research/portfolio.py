@@ -101,17 +101,73 @@ def portfolio_returns(weights: pd.DataFrame, closes: pd.DataFrame, funding: pd.D
     }).join(contribution.add_prefix("c:"))
 
 
+SIGNAL_SHORT_DAYS = {
+    "cdl_belthold_bull": 24, "cdl_dragonflydoji_bull": 24, "cdl_engulfing_bull": 4, "cdl_hammer_bull": 12,
+    "cdl_hikkake_bull": 12, "cdl_matchinglow_bull": 24, "cdl_rickshawman_bull": 24, "cdl_spinningtop_bear": 24,
+    "cdl_spinningtop_bull": 24, "cdl_takuri_bull": 24, "ema20_cross_down_ema50": 24,
+    "willr_cross_above_minus80": 24,
+}
+
+
+def signal_flags(datadir: Path, index: pd.DatetimeIndex, columns: pd.Index,
+                 months: dict[str, list[str]]) -> pd.DataFrame:
+    """True on decision days within each signal's holding period after it fired."""
+    from research.signal_scan import candle_signals, indicator_signals
+
+    flags = pd.DataFrame(False, index=index, columns=columns)
+    for pair in columns:
+        path = datadir / "futures" / f"{_file(pair)}-1d-futures.feather"
+        if not path.exists():
+            continue
+        df = pd.read_feather(path).reset_index(drop=True)
+        if len(df) < 60:
+            continue
+        signals = {**candle_signals(df), **indicator_signals(df)}
+        member = df["date"].dt.strftime("%Y-%m").map(lambda m: pair in months.get(m, ())).to_numpy(dtype=bool)
+        flagged = pd.Series(False, index=df.index)
+        for name, days in SIGNAL_SHORT_DAYS.items():
+            if name not in signals:
+                continue
+            events = signals[name].fillna(False).to_numpy(dtype=bool) & member
+            flagged |= pd.Series(events, index=df.index).astype(int).rolling(days, min_periods=1).max().astype(bool)
+        series = pd.Series(flagged.to_numpy(), index=df["date"])
+        flags[pair] = series.reindex(index).fillna(False).astype(bool)
+    return flags
+
+
+def signal_short_weights(flags: pd.DataFrame, eligible: pd.DataFrame, closes: pd.DataFrame,
+                         neutral: bool) -> pd.DataFrame:
+    shorts = flags & closes.notna()
+    longs = eligible & ~flags
+    n_short = shorts.sum(axis=1)
+    n_long = longs.sum(axis=1)
+    weights = pd.DataFrame(0.0, index=flags.index, columns=flags.columns)
+    if neutral:
+        active = (n_short > 0) & (n_long > 0)
+        weights -= shorts.astype(float).div(n_short.where(active), axis=0).fillna(0.0) * 0.5
+        weights += longs.astype(float).div(n_long.where(active), axis=0).fillna(0.0) * 0.5
+    else:
+        weights -= shorts.astype(float).div(n_short.where(n_short > 0), axis=0).fillna(0.0)
+    return weights
+
+
 def strategy_weights(name: str, closes: pd.DataFrame, funding: pd.DataFrame, eligible: pd.DataFrame,
-                     start: pd.Timestamp) -> pd.DataFrame:
+                     start: pd.Timestamp, k: int = 3) -> pd.DataFrame:
     if name == "funding_carry":
         score = funding.rolling(3).mean()
-        return rank_long_short(score, eligible & closes.notna(), 3, long_high=False)
+        return rank_long_short(score, eligible & closes.notna(), k, long_high=False)
+    if name == "funding_carry_weekly":
+        score = funding.rolling(3).mean()
+        return hold_every(rank_long_short(score, eligible, k, long_high=False), 7, start)
     if name == "xs_momentum_weekly":
         score = closes / closes.shift(28) - 1
-        return hold_every(rank_long_short(score, eligible, 3, long_high=True), 7, start)
+        return hold_every(rank_long_short(score, eligible, k, long_high=True), 7, start)
     if name == "xs_reversal_weekly":
         score = closes / closes.shift(7) - 1
-        return hold_every(rank_long_short(score, eligible, 3, long_high=False), 7, start)
+        return hold_every(rank_long_short(score, eligible, k, long_high=False), 7, start)
+    if name == "low_vol_weekly":
+        score = closes.pct_change(fill_method=None).rolling(28).std()
+        return hold_every(rank_long_short(score, eligible, k, long_high=False), 7, start)
     if name == "ts_momentum_weekly":
         score = closes / closes.shift(28) - 1
         valid = eligible & score.notna()
@@ -197,12 +253,33 @@ def metrics(daily: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp) -> dict
         "top_coin_share": float(contributions.max() / profit) if profit > 0 else None,
         "top_coin": contributions.idxmax().removeprefix("c:") if profit > 0 else None,
         "exposed_days": int((window.filter(like="c:").abs().sum(axis=1) > 0).sum()),
+        "leverage": {str(lev): leverage_stats(net, lev) for lev in LEVERAGES},
     }
 
 
-def passes(result: dict, min_coins: int = 0) -> dict:
+LEVERAGES = (1, 2, 3, 5)
+
+
+def leverage_stats(net: pd.Series, lev: float) -> dict:
+    """Daily compounding of the portfolio at a fixed multiple of its exposure and costs."""
+    step = 1 + lev * net.to_numpy()
+    ruined = np.flatnonzero(step <= 0)
+    if len(ruined):
+        step[ruined[0]:] = 0.0
+    equity = np.cumprod(step)
+    peak = np.maximum.accumulate(np.concatenate([[1.0], equity]))[1:]
+    drawdown = np.where(peak > 0, equity / peak - 1, -1.0)
+    return {
+        "final": float(equity[-1] - 1),
+        "max_drawdown": float(drawdown.min()),
+        "ruin_day": str(net.index[ruined[0]].date()) if len(ruined) else None,
+    }
+
+
+def passes(result: dict, min_coins: int = 0,
+           labels: tuple[str, ...] = ("early", "development", "validation")) -> dict:
     checks = {}
-    for label in ("early", "development", "validation"):
+    for label in labels:
         m = result["taker"].get(label, {})
         checks[f"{label}_positive_sharpe05"] = bool(m.get("return", 0) > 0 and m.get("sharpe", 0) >= 0.5)
         if min_coins:
@@ -257,6 +334,8 @@ def hour_of_day(datadir: Path, pairs: list[str], windows: dict, fee: float, q: f
 STRATEGIES = ("funding_carry", "xs_momentum_weekly", "xs_reversal_weekly", "ts_momentum_weekly",
               "cash_and_carry", "btc_hold")
 MIN_COINS = {"cash_and_carry_wide": 4}
+CHECK_WINDOWS = {"signal_short_1d": ("development", "validation"),
+                 "signal_short_1d_only": ("development", "validation")}
 
 
 def parse_windows(values: list[str]) -> dict[str, tuple[pd.Timestamp, pd.Timestamp]]:
@@ -275,6 +354,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--spot-dir", type=Path, action="append", default=[])
     parser.add_argument("--strategies", nargs="+", default=list(STRATEGIES))
     parser.add_argument("--skip-hours", action="store_true")
+    parser.add_argument("--k", type=int, default=3, help="coins per leg in ranked strategies")
     parser.add_argument("--pairs", nargs="+", required=True)
     parser.add_argument("--windows", nargs="+", required=True, help="label=YYYYMMDD-YYYYMMDD")
     parser.add_argument("--fee", type=float, required=True)
@@ -298,6 +378,7 @@ def main(argv: list[str] | None = None) -> int:
     names = args.holdout or args.strategies
     report: dict = {"windows": {k: [str(a.date()), str(b.date())] for k, (a, b) in windows.items()},
                     "fee": args.fee, "stress_fee": args.stress_fee, "strategies": {}}
+    flags = None
     for name in names:
         result = {}
         for label, fee, spot_fee in (("taker", args.fee, SPOT_FEE), ("stress", args.stress_fee, SPOT_FEE)):
@@ -305,12 +386,17 @@ def main(argv: list[str] | None = None) -> int:
                 daily = cash_and_carry(args.datadir, closes, funding, fee, spot_fee)
             elif name == "cash_and_carry_wide":
                 daily = cash_and_carry_wide(args.spot_dir + [args.datadir], closes, funding, eligible, fee, spot_fee)
+            elif name in ("signal_short_1d", "signal_short_1d_only"):
+                if flags is None:
+                    flags = signal_flags(args.datadir, closes.index, closes.columns, months)
+                weights = signal_short_weights(flags, eligible, closes, neutral=name == "signal_short_1d")
+                daily = portfolio_returns(weights, closes, funding, fee)
             else:
-                weights = strategy_weights(name, closes, funding, eligible, first)
+                weights = strategy_weights(name, closes, funding, eligible, first, args.k)
                 daily = portfolio_returns(weights, closes, funding, fee)
             result[label] = {w: metrics(daily, *span) for w, span in windows.items()}
         if not args.holdout and name != "btc_hold":
-            result["checks"] = passes(result, MIN_COINS.get(name, 0))
+            result["checks"] = passes(result, MIN_COINS.get(name, 0), CHECK_WINDOWS.get(name, ("early", "development", "validation")))
         report["strategies"][name] = result
         row = " ".join(f"{w}: ret={m.get('return', float('nan')):+.3f} sh={m.get('sharpe', float('nan')):+.2f}"
                        for w, m in result["taker"].items())

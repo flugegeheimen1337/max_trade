@@ -259,6 +259,297 @@ def test_carry_earns_basis_change_and_funding_and_pays_both_legs():
     assert daily["cost"].tolist() == pytest.approx([0.0, 0.5 * 0.00155, 0.0])
 
 
+class FakeBybit:
+    """Serves hourly klines newest first, at most `limit` per call, like the v5 API."""
+
+    def __init__(self, timestamps):
+        self.timestamps = sorted(timestamps)
+        self.calls = 0
+
+    def publicGetV5MarketKline(self, params):
+        self.calls += 1
+        inside = [t for t in self.timestamps if params["start"] <= t <= params["end"]]
+        page = sorted(inside, reverse=True)[: params["limit"]]
+        return {"result": {"list": [[str(t), "1", "2", "0.5", "1.5", "10", "15"] for t in page]}}
+
+
+def test_kline_pages_cover_the_whole_range_without_duplicates(monkeypatch):
+    from research import bybit_history
+
+    monkeypatch.setattr(bybit_history, "KLINE_PAGE", 4)
+    hour = bybit_history.HOUR_MS
+    fake = FakeBybit([i * hour for i in range(10)])
+    df = bybit_history.klines(fake, "XUSDT", "60", 0, 9 * hour, hour)
+    assert len(df) == 10
+    assert df["date"].is_monotonic_increasing
+    assert fake.calls == 3
+
+
+def test_resample_and_names_follow_freqtrade_layout():
+    import pandas as pd
+
+    from research.bybit_history import file_stem, pair_of, resample
+
+    dates = pd.date_range("2024-01-01", periods=8, freq="h", tz="UTC")
+    hourly = pd.DataFrame({"date": dates, "open": range(8), "high": range(1, 9), "low": range(8),
+                           "close": range(1, 9), "volume": [1.0] * 8})
+    four = resample(hourly, "4h")
+    assert four["open"].tolist() == [0, 4]
+    assert four["close"].tolist() == [4, 8]
+    assert four["volume"].tolist() == [4.0, 4.0]
+    assert pair_of("1000PEPEUSDT") == "1000PEPE/USDT:USDT"
+    assert file_stem("LUNAUSDT") == "LUNA_USDT_USDT"
+
+
+def test_signal_short_is_flat_when_every_member_is_flagged():
+    import pandas as pd
+
+    from research.portfolio import signal_short_weights
+
+    index = pd.date_range("2024-01-01", periods=2, freq="D", tz="UTC")
+    closes = pd.DataFrame({"A": [1.0, 1.0], "B": [1.0, 1.0], "C": [1.0, 1.0]}, index=index)
+    eligible = closes.notna()
+    flags = pd.DataFrame({"A": [True, True], "B": [False, True], "C": [False, True]}, index=index)
+    weights = signal_short_weights(flags, eligible, closes, neutral=True)
+    assert weights.iloc[0].tolist() == pytest.approx([-0.5, 0.25, 0.25])
+    assert weights.iloc[1].abs().sum() == 0
+    short_only = signal_short_weights(flags, eligible, closes, neutral=False)
+    assert short_only.iloc[1].tolist() == pytest.approx([-1 / 3] * 3)
+
+
+def test_value_area_grows_from_the_point_of_control():
+    import numpy as np
+
+    from research.signal_scan import value_area
+
+    poc, low, high = value_area(np.array([1.0, 2.0, 10.0, 5.0, 1.0, 1.0]))
+    assert (poc, low, high) == (2, 2, 3)
+    poc, low, high = value_area(np.array([0.0, 0.0, 5.0, 0.0, 0.0]))
+    assert (poc, low, high) == (2, 2, 2)
+
+
+def test_grid_earns_on_oscillation_and_loses_below_its_range():
+    import pandas as pd
+
+    from research.grid import run_month
+
+    dates = pd.date_range("2024-01-01", periods=48, freq="h", tz="UTC")
+    swing = pd.DataFrame({"date": dates, "open": 100.0, "high": 106.0, "low": 94.0, "close": 100.0})
+    earned = run_month(swing, pd.Series(dtype=float), 90.0, 110.0, 10, maker=0.0, taker=0.0)
+    assert earned.sum() > 0
+    falling = pd.DataFrame({"date": dates, "open": 100.0, "high": 100.0, "low": 80.0, "close": 80.0})
+    lost = run_month(falling, pd.Series(dtype=float), 90.0, 110.0, 10, maker=0.0, taker=0.0)
+    assert lost.sum() < 0
+
+
+def test_leverage_compounds_and_stops_at_ruin():
+    import pandas as pd
+
+    from research.portfolio import leverage_stats
+
+    index = pd.date_range("2024-01-01", periods=3, freq="D", tz="UTC")
+    net = pd.Series([0.1, -0.25, 0.1], index=index)
+    assert leverage_stats(net, 1)["final"] == pytest.approx(1.1 * 0.75 * 1.1 - 1)
+    ruined = leverage_stats(net, 5)
+    assert ruined["final"] == -1.0
+    assert ruined["ruin_day"] == "2024-01-02"
+
+
+def test_event_trades_skip_overlaps_and_charge_inner_funding_only():
+    import numpy as np
+    import pandas as pd
+
+    from research.events import FEE, make_trades
+
+    dates = pd.date_range("2024-01-01", periods=10, freq="h", tz="UTC")
+    df = pd.DataFrame({"date": dates, "open": np.arange(100.0, 110.0), "close": np.arange(100.5, 110.5)})
+    rates = pd.Series([0.001, 0.002, 0.004], index=dates[[2, 3, 5]])
+    trades = make_trades(df, np.array([2, 3, 5]), 3, -1, rates, "X")
+    assert list(trades["entry"]) == [dates[2], dates[5]]
+    first = trades.iloc[0]
+    assert first["net"] == pytest.approx(-(105 / 102 - 1) + 0.002 - 2 * FEE)
+    tail = make_trades(df, np.array([8]), 3, 1, None, "X")
+    assert tail.iloc[0]["net"] == pytest.approx(109.5 / 108 - 1 - 2 * FEE)
+    assert tail.iloc[0]["exit"] == dates[-1] + pd.Timedelta(hours=1)
+
+
+def test_sizing_liquidates_the_margin_and_respects_free_capital():
+    import pandas as pd
+
+    from research.events import FEE
+    from research.sizing import simulate
+
+    t0 = pd.Timestamp("2024-01-01", tz="UTC")
+    trades = pd.DataFrame({"entry": [t0, t0 + pd.Timedelta(hours=1)], "exit": [t0 + pd.Timedelta(days=1)] * 2,
+                           "move": [0.05, 0.05], "worst": [-0.2, -0.01], "pair": ["A", "B"]})
+    liquidated = simulate(trades.iloc[:1], 0.1, 10)
+    assert liquidated["liquidations"] == 1
+    assert liquidated["final"] == pytest.approx(1000 - 100 - 1000 * FEE)
+    calm = simulate(trades.iloc[:1], 0.1, 2)
+    assert calm["final"] == pytest.approx(1000 + 200 * (0.05 - 2 * FEE))
+    full = simulate(trades, 1.0, 1)
+    assert full["trades"] == 1 and full["skipped"] == 1
+
+
+def test_paper_catchup_fills_missed_bars_without_repeating_the_last():
+    from datetime import UTC, datetime
+
+    from research.paper_levels import RULES, hours_due as level_hours
+    from research.paper_vah import hours_due
+
+    now = datetime(2026, 11, 29, 12, 29, tzinfo=UTC)
+    due = hours_due("2026-11-28 23:00:00+00:00", now, 1)
+    assert [str(hour) for hour in (due[0], due[-1])] == [
+        "2026-11-29 00:00:00+00:00", "2026-11-29 12:00:00+00:00"]
+    assert len(due) == 13
+    assert [str(hour) for hour in hours_due("2026-11-28 20:00:00+00:00", now, 4)] == [
+        "2026-11-29 00:00:00+00:00", "2026-11-29 04:00:00+00:00",
+        "2026-11-29 08:00:00+00:00", "2026-11-29 12:00:00+00:00"]
+    assert hours_due("2026-11-29 12:00:00+00:00", now, 1) == []
+
+    class Book:
+        def __init__(self, last):
+            self.state = {"last_hour": last}
+
+    books = {name: Book("2026-11-28 23:00:00+00:00" if RULES[name][2] == 1 else "2026-11-28 20:00:00+00:00")
+             for name in RULES}
+    caught = level_hours(books, now)
+    assert str(caught[0]) == "2026-11-29 00:00:00+00:00"
+    assert str(caught[-1]) == "2026-11-29 12:00:00+00:00"
+    assert len(caught) == 13
+
+
+def test_imbalance_uses_only_a_confirmed_pivot_and_an_open_gap():
+    import pandas as pd
+
+    from research.imbalance import events_for
+
+    dates = pd.date_range("2024-01-01", periods=40, freq="h", tz="UTC")
+    df = pd.DataFrame({"date": dates, "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0})
+    df.loc[8, ["low", "close"]] = [90.0, 95.0]
+    df.loc[20, ["low", "close"]] = [89.0, 100.0]
+    swept = events_for(df)["sweep"]
+    assert any(bar == 20 and direction == 1 and stop == 89.0 for bar, direction, stop in swept)
+    assert all(bar >= 14 for bar, _, _ in swept)
+
+    gap = df.copy()
+    gap.loc[30, ["open", "high", "low", "close"]] = [100.0, 110.0, 100.0, 109.0]
+    gap.loc[31, ["open", "high", "low", "close"]] = [112.0, 113.0, 111.0, 112.0]
+    gap.loc[32, ["open", "high", "low", "close"]] = [112.0, 114.0, 105.0, 113.0]
+    found = events_for(gap)["fvg"]
+    assert any(bar == 32 and direction == 1 and stop == 101.0 for bar, direction, stop in found)
+
+
+def test_level_signal_fires_only_on_the_last_closed_bar():
+    import pandas as pd
+
+    from research.paper_levels import fits, resolve_trade, signal_now
+
+    dates = pd.date_range("2024-01-01", periods=80, freq="h", tz="UTC")
+    df = pd.DataFrame({"date": dates, "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0, "volume": 1.0})
+    df.loc[20, "high"] = 110.0
+    df.loc[40, "high"] = 110.1
+    broken = df.copy()
+    broken.loc[79, "close"] = 112.0
+    fired = signal_now(broken, "break")
+    assert fired is not None and fired[0] == 1 and fired[1] < 110.1
+    assert signal_now(df, "break") is None
+    assert not fits(1000, 9_500, 600)
+    assert fits(1000, 9_500, 500)
+
+    bars = pd.DataFrame({"date": dates[:4], "open": [100.0, 100.0, 100.5, 101.0],
+                         "high": [100.0, 101.0, 103.0, 101.0], "low": [100.0, 99.5, 98.0, 101.0]})
+    assert resolve_trade(bars.iloc[:2], dates[1], 1, 99.0, 102.0, 48, pd.Timedelta(hours=1)) is None
+    exit_time, price = resolve_trade(bars, dates[1], 1, 99.0, 102.0, 48, pd.Timedelta(hours=1))
+    assert price == 99.0 and exit_time == dates[2] + pd.Timedelta(hours=1)
+    timed = resolve_trade(bars.iloc[:3], dates[0], 1, 50.0, 150.0, 3, pd.Timedelta(hours=1),
+                          (dates[3], 101.0))
+    assert timed == (dates[3], 101.0)
+
+
+def test_bracket_counts_the_stop_when_a_bar_touches_both():
+    import numpy as np
+    import pandas as pd
+
+    from research.events import FEE
+    from research.intraday import bracket_trades
+
+    dates = pd.date_range("2024-01-01", periods=6, freq="5min", tz="UTC")
+    df = pd.DataFrame({"date": dates, "open": [100.0, 100.0, 100.5, 101.0, 101.0, 101.0],
+                       "high": [100.0, 101.0, 103.0, 101.0, 101.0, 101.0],
+                       "low": [100.0, 99.5, 98.0, 101.0, 101.0, 101.0], "close": 100.0})
+    bar = pd.Timedelta(minutes=5)
+    both = bracket_trades(df, np.array([1]), np.array([1.0]), np.array([1.0]), None, "X", bar)
+    assert both.iloc[0]["net"] == pytest.approx(99 / 100 - 1 - 2 * FEE)
+    assert both.iloc[0]["exit"] == dates[2] + bar
+    short = bracket_trades(df, np.array([1]), np.array([-1.0]), np.array([0.25]), None, "X", bar)
+    assert short.iloc[0]["net"] == pytest.approx(-(100.25 / 100 - 1) - 2 * FEE)
+
+
+def test_intraday_levels_ignore_the_current_bar_and_day():
+    import pandas as pd
+
+    from research.intraday import levels
+
+    dates = pd.date_range("2024-01-01", periods=600, freq="5min", tz="UTC")
+    df = pd.DataFrame({"date": dates, "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0, "volume": 1.0})
+    spiked = df.copy()
+    spiked.loc[400, "high"] = 500.0
+    for kind in ("donchian", "prev_day"):
+        upper, _ = levels(df, kind, 12)
+        upper_spiked, _ = levels(spiked, kind, 12)
+        assert upper[400] == upper_spiked[400] or (pd.isna(upper[400]) and pd.isna(upper_spiked[400]))
+    _, prev_low = levels(df, "prev_day", 12)
+    assert pd.isna(prev_low[100]) and prev_low[300] == 99.0
+
+
+def test_analog_neighbours_and_patterns_use_only_the_past():
+    import numpy as np
+    import pandas as pd
+
+    from research.analog import features, nearest
+
+    library = np.array([[0.0, 0.0], [1.0, 1.0], [5.0, 5.0], [0.1, 0.0]], dtype=np.float32)
+    picked = nearest(library, np.array([[0.0, 0.05]], dtype=np.float32), 2)
+    assert set(picked[0]) == {0, 3}
+    dates = pd.date_range("2024-01-01", periods=800, freq="h", tz="UTC")
+    prices = pd.Series(np.exp(np.sin(np.arange(800) / 7.0) * 0.05) * 100)
+    df = pd.DataFrame({"date": dates, "open": prices, "close": prices})
+    base = features(df, 3, 2)
+    changed = df.copy()
+    changed.loc[790:, ["open", "close"]] *= 3
+    after = features(changed, 3, 2)
+    row = base.index[base["date"] == dates[780]][0]
+    assert np.allclose(base.loc[row, ["x0", "x1", "x2", "vol"]], after.loc[row, ["x0", "x1", "x2", "vol"]])
+    assert base.loc[row, "outcome"] == pytest.approx(df["open"][783] / df["open"][781] - 1)
+
+
+def test_paper_signal_needs_a_wick_above_vah_and_closes_below_it():
+    import pandas as pd
+
+    from research.paper_vah import rejected_vah
+
+    bars = pd.DataFrame({"high": [99.0, 103.0], "close": [98.0, 99.5]})
+    assert rejected_vah(bars, 100.0)
+    assert not rejected_vah(bars.assign(close=[101.0, 99.5]), 100.0)
+    assert not rejected_vah(bars.assign(high=[99.0, 99.9]), 100.0)
+
+
+def test_paper_levels_use_only_bars_before_the_day():
+    import pandas as pd
+
+    from research import paper_vah
+
+    dates = pd.date_range("2024-01-01", periods=paper_vah.PROFILE_HOURS + 24, freq="h", tz="UTC")
+    hourly = pd.DataFrame({"date": dates, "high": 101.0, "low": 99.0, "close": 100.0, "volume": 1.0})
+    day = dates[paper_vah.PROFILE_HOURS]
+    before = paper_vah.levels_before(hourly, day)
+    spiked = hourly.copy()
+    spiked.loc[spiked["date"] >= day, ["high", "close", "volume"]] = [500.0, 500.0, 1e6]
+    assert paper_vah.levels_before(spiked, day) == before
+    assert paper_vah.levels_before(hourly, dates[10]) is None
+
+
 def test_weekly_hold_and_universe_of_the_holding_day():
     import pandas as pd
 
@@ -271,3 +562,56 @@ def test_weekly_hold_and_universe_of_the_holding_day():
     mask = universe_mask(index, pd.Index(["A", "B"]), {"2024-01": ["A"], "2024-02": ["B"]})
     assert mask.loc[index[1], "A"] and not mask.loc[index[1], "B"]
     assert mask.loc[index[2], "B"] and not mask.loc[index[2], "A"]
+
+
+def test_percent_stop_is_one_percent_and_a_smaller_stake_loses_less_margin():
+    import numpy as np
+    import pandas as pd
+
+    from research.pace import account, build_trades
+
+    dates = pd.date_range("2024-01-01", periods=6, freq="h", tz="UTC")
+    df = pd.DataFrame({
+        "date": dates,
+        "open": [100.0, 100.0, 100.0, 100.0, 100.0, 100.0],
+        "high": [101.0, 101.0, 101.0, 101.0, 101.0, 101.0],
+        "low": [99.0, 99.0, 98.0, 99.0, 99.0, 99.0],
+        "close": [100.0, 100.0, 100.0, 100.0, 100.0, 100.0],
+    })
+    trades = build_trades(df, np.array([1]), np.array([1.0]), np.array([1.0]), pd.Series(dtype=float),
+                          "BTC/USDT:USDT", pd.Timedelta(hours=1), tp_frac=0.01, sl_frac=0.01)
+    assert trades.iloc[0]["move"] == pytest.approx(-0.01)
+    assert trades.iloc[0]["risk"] == pytest.approx(0.01)
+    crash = pd.DataFrame([{"entry": dates[0], "exit": dates[1], "move": -0.20, "risk": 0.01,
+                           "net": -0.20, "pair": "BTC"}])
+    small = account(crash, dates[0], dates[0] + pd.Timedelta(days=2), None, margin=0.01)
+    assert small["liquidations"] == 1
+    assert small["final"] == pytest.approx(1000 - 10 - 100 * 0.00055)
+
+
+def test_pace_book_caps_the_day_and_liquidates_past_the_stop():
+    import pandas as pd
+
+    from research.pace import LIQUIDATION, account, signal_frames
+
+    dates = pd.date_range("2024-01-01", periods=140, freq="h", tz="UTC")
+    df = pd.DataFrame({"date": dates, "open": 100.0, "high": 110.0, "low": 90.0, "close": 100.0, "volume": 1.0})
+    df.loc[100:119, ["high", "low"]] = [101.0, 99.0]
+    df.loc[120, ["open", "high", "low", "close"]] = [100.0, 112.0, 100.0, 108.0]
+    found = signal_frames(df)["range"]
+    assert any(bar == 120 and direction == 1 for bar, direction, _ in zip(*found))
+
+    day = pd.Timestamp("2024-06-01", tz="UTC")
+    rows = [{"entry": day + pd.Timedelta(minutes=i), "exit": day + pd.Timedelta(minutes=i + 1),
+             "move": 0.01, "risk": 0.01, "net": 0.01 - 0.0011, "pair": f"P{i:03d}"} for i in range(60)]
+    rows.append({"entry": day + pd.Timedelta(days=1), "exit": day + pd.Timedelta(days=1, hours=1),
+                 "move": -0.20, "risk": 0.01, "net": -0.20, "pair": "CRASH"})
+    trades = pd.DataFrame(rows)
+    end = day + pd.Timedelta(days=3)
+    capped = account(trades, day, end, 50)
+    assert capped["trades"] == 51
+    assert capped["liquidations"] == 1
+    wiped = account(trades.iloc[-1:], day, end, None)
+    assert wiped["liquidations"] == 1
+    assert wiped["final"] == pytest.approx(1000 - 50 - 500 * 0.00055)
+    assert LIQUIDATION < 0.10

@@ -129,6 +129,82 @@ def candle_signals(df: pd.DataFrame) -> dict[str, pd.Series]:
     return out
 
 
+def value_area(volume_by_bin: np.ndarray, share: float = 0.7) -> tuple[int, int, int]:
+    """POC bin and the low/high bins of the value area grown from it."""
+    poc = int(np.argmax(volume_by_bin))
+    low = high = poc
+    total = volume_by_bin.sum()
+    covered = volume_by_bin[poc]
+    while covered < share * total and (low > 0 or high < len(volume_by_bin) - 1):
+        below = volume_by_bin[low - 1] if low > 0 else -1.0
+        above = volume_by_bin[high + 1] if high < len(volume_by_bin) - 1 else -1.0
+        if above >= below:
+            high += 1
+            covered += above
+        else:
+            low -= 1
+            covered += below
+    return poc, low, high
+
+
+def volume_profile(df: pd.DataFrame, window: int, step: int, bins: int = 50) -> pd.DataFrame:
+    """POC, VAH and VAL from bars strictly before each recompute, carried until the next one."""
+    high, low = df["high"].to_numpy(float), df["low"].to_numpy(float)
+    typical = ((df["high"] + df["low"] + df["close"]) / 3).to_numpy(float)
+    volume = df["volume"].to_numpy(float)
+    levels = np.full((len(df), 3), np.nan)
+    for i in range(window, len(df), step):
+        lo, hi = low[i - window:i].min(), high[i - window:i].max()
+        if not hi > lo or volume[i - window:i].sum() <= 0:
+            continue
+        edges = np.linspace(lo, hi, bins + 1)
+        hist, _ = np.histogram(typical[i - window:i], bins=edges, weights=volume[i - window:i])
+        poc, a, b = value_area(hist)
+        centers = (edges[:-1] + edges[1:]) / 2
+        levels[i:i + step] = (centers[poc], edges[b + 1], edges[a])
+    return pd.DataFrame(levels, index=df.index, columns=["poc", "vah", "val"])
+
+
+def level_signals(df: pd.DataFrame, datadir: Path, pair: str, bars_per_day: int) -> dict[str, pd.Series]:
+    import talib.abstract as ta
+
+    close, high, low = df["close"], df["high"], df["low"]
+    window = (90 if bars_per_day == 1 else 30) * bars_per_day
+    vp = volume_profile(df, window, bars_per_day)
+    rsi = ta.RSI(df, timeperiod=14)
+    out: dict[str, pd.Series] = {}
+    out["vp_break_above_vah"] = _cross_up(close, vp["vah"])
+    out["vp_break_below_val"] = _cross_down(close, vp["val"])
+    out["vp_reject_vah"] = (high > vp["vah"]) & (close < vp["vah"]) & (close.shift(1) < vp["vah"])
+    out["vp_reject_val"] = (low < vp["val"]) & (close > vp["val"]) & (close.shift(1) > vp["val"])
+    out["vp_cross_up_poc"] = _cross_up(close, vp["poc"])
+    out["vp_cross_down_poc"] = _cross_down(close, vp["poc"])
+    out["vp_reject_vah_rsi70"] = out["vp_reject_vah"] & (rsi > 70)
+    out["vp_reject_val_rsi30"] = out["vp_reject_val"] & (rsi < 30)
+    rsi2 = ta.RSI(df, timeperiod=2)
+    out["rsi2_below_5"] = _cross_down(rsi2, 5)
+    out["rsi2_above_95"] = _cross_up(rsi2, 95)
+    out["rsi14_below_20"] = _cross_down(rsi, 20)
+    out["rsi14_above_80"] = _cross_up(rsi, 80)
+    z = (close - close.rolling(20).mean()) / close.rolling(20).std()
+    out["zscore20_below_minus2_5"] = _cross_down(z, -2.5)
+    out["zscore20_above_2_5"] = _cross_up(z, 2.5)
+    bb = ta.BBANDS(df, timeperiod=20, nbdevup=2.0, nbdevdn=2.0)
+    pctb = (close - bb["lowerband"]) / (bb["upperband"] - bb["lowerband"])
+    adx = ta.ADX(df, timeperiod=14)
+    out["pctb_below_0_range"] = _cross_down(pctb, 0) & (adx < 20)
+    out["pctb_above_1_range"] = _cross_up(pctb, 1) & (adx < 20)
+    move = close.pct_change(3)
+    move_z = (move - move.rolling(500).mean()) / move.rolling(500).std()
+    out["move3_z_below_minus3"] = _cross_down(move_z, -3)
+    out["move3_z_above_3"] = _cross_up(move_z, 3)
+    rate = funding_rate(df, datadir, pair)
+    if rate.notna().any():
+        out["funding_hot_rsi70"] = (rate > 0.0005) & _cross_up(rsi, 70)
+        out["funding_cold_rsi30"] = (rate < -0.0005) & _cross_down(rsi, 30)
+    return out
+
+
 def market_signals(df: pd.DataFrame, datadir: Path, oi_dir: Path, pair: str, bars_per_day: int) -> dict[str, pd.Series]:
     out: dict[str, pd.Series] = {}
     rate = funding_rate(df, datadir, pair)
@@ -218,7 +294,8 @@ def summarise(events: pd.DataFrame, fee: float) -> pd.DataFrame:
 def scan_window(args, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
     frames = []
     for timeframe in args.timeframes:
-        minutes = {"15m": 15, "1h": 60, "4h": 240}[timeframe]
+        minutes = {"15m": 15, "1h": 60, "4h": 240, "1d": 1440}[timeframe]
+        min_rows = 300 if timeframe == "1d" else 800
         for pair in args.pairs:
             name = pair.replace("/", "_").replace(":", "_")
             path = args.datadir / "futures" / f"{name}-{timeframe}-futures.feather"
@@ -227,11 +304,19 @@ def scan_window(args, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
             df = pd.read_feather(path)
             warm = start - pd.Timedelta(minutes=minutes * 600)
             df = df[(df["date"] >= warm) & (df["date"] < end)].reset_index(drop=True)
-            if len(df) < 800:
+            if len(df) < min_rows:
                 continue
             signals = {**candle_signals(df), **indicator_signals(df),
                        **market_signals(df, args.datadir, args.oi_dir, pair, 1440 // minutes)}
+            if args.levels:
+                signals.update(level_signals(df, args.datadir, pair, 1440 // minutes))
             inside = (df["date"] >= start).to_numpy()
+            if args.universe_months is not None:
+                months = df["date"].dt.strftime("%Y-%m")
+                member = months.map(lambda m: pair in args.universe_months.get(m, ())).to_numpy(dtype=bool)
+                inside = inside & member
+                if not inside.any():
+                    continue
             signals = {k: v & inside for k, v in signals.items()}
             events = collect(df, signals, pair, timeframe)
             for column in ("signal", "timeframe", "pair"):
@@ -256,7 +341,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fee", type=float, required=True)
     parser.add_argument("--fdr", type=float, default=0.05)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--universe", type=Path, help="count events only while the pair is in its month's set")
+    parser.add_argument("--levels", action="store_true", help="add volume-profile and overbought/oversold events")
     args = parser.parse_args(argv)
+    args.universe_months = None
+    if args.universe:
+        months = json.loads(args.universe.read_text(encoding="utf-8"))["months"]
+        args.universe_months = {month: set(pairs) for month, pairs in months.items()}
     windows = {}
     for label, value in (("discovery", args.discovery), ("confirmation", args.confirmation)):
         a, b = value.split("-")

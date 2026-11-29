@@ -42,6 +42,22 @@
 - [x] Итерация 5: история с 2020, ранний период 2021–2022, скан сигналов: `./scripts/futures.sh download --set listed --timeframes 1h 4h 15m --timerange 20200301-20230102 --prepend`, `./scripts/futures.sh scan`. Отчёт `docs/futures-iteration-5.md`, торгуемых кандидатов нет.
 - [x] Итерация 6: портфельные гипотезы (funding carry, недельный моментум и откат, time-series моментум, cash-and-carry BTC/ETH, час суток): `./scripts/futures.sh portfolio`. Ни одна не прошла.
 - [x] Итерация 7: spot-свечи `./scripts/futures.sh download --spot --set listed --timeframes 1h --timerange 20200301-`, cash-and-carry по набору монет `./scripts/futures.sh portfolio --strategies cash_and_carry_wide cash_and_carry --name iteration7`. Прошла early/development/validation, на holdout −0,67%. Отчёт `docs/futures-iteration-6-7.md`.
+- [x] Итерация 8: все USDT-перпетуалы Bybit, включая закрытые (`./scripts/futures.sh history instruments`, `daily`, `pit`, `hourly --shard i/4`), топ-40 по датам. Портфели `portfolio --wide --k 8`, скан `scan --wide --timeframes 1d 4h 1h`. Ничего не прошло.
+- [x] Итерация 9: портфель из 12 подтверждённых дневных сигналов. Не прошёл, holdout не тронут. Отчёт `docs/futures-iteration-8-9.md`.
+- [x] Итерация 10: уровни объёма и перегретость (`scan --wide --levels`), сделки по подтверждённым сигналам (`trades`), грид-бот (`grid`), плечо. Кандидат `vp_reject_vah` 1h прошёл holdout: +7,1%, Sharpe 0,66. Отчёт `docs/futures-iteration-10.md`.
+- [ ] Бумажное наблюдение `vp_reject_vah`: `./scripts/futures.sh paper run` в tmux `paper-vah`, сводка `paper status`. Оценка через 3 месяца или 300 сделок, протокол `docs/paper-vah-protocol.md`.
+- [x] Итерация 11: поиск похожих участков (kNN, `analog`), узоры 3 и 24 часа. Ни одна конфигурация не прошла. Отчёт `docs/futures-iteration-11.md`.
+- [x] Итерация 12: листинги, отставание от BTC, время суток, каскады, ML, лонги по узору (`families`). Кандидатов нет. Лонги по узору прошли holdout формально, но прибыль из 5 дней. Отчёт `docs/futures-iteration-12.md`.
+- [x] Итерация 13: пробои и ложные пробои уровней на 5m и 15m, 210 контрактов с 2024 (`history intraday`, `intraday`). До комиссий около нуля, ни одна из 24 конфигураций не прошла. Отчёт `docs/futures-iteration-13.md`.
+- [x] Итерация 14: размер позиции и плечо (`sizing`). Выбор: VAH 5% × 2, squeeze 20% × 2. Плечо ×10 и выше разоряет обе стратегии. Отчёт `docs/futures-iteration-14.md`.
+- [x] Итерация 15: пробой, ретест и отскок от уровней с риском 1R (`levels`). Кандидатов нет. На 15m и 1h капитал уходит в ноль, на 4h пробой положительный, но t ниже 2. Отчёт `docs/futures-iteration-15.md`.
+- [x] Итерация 16: съём стопа и имбаланс (`imbalance`). На 1h и 4h минус даже с лимитным входом. Связка «имбаланс впереди цены» геометрически пустая, 0 сделок. Отчёт `docs/futures-iteration-16.md`.
+- [x] Итерация 17: 10–50 сделок в день, RSI и пробой узкой коробки, 5m–4h, депозит 1 000, плечо ×10 (`pace`). Все 8 конфигураций обнуляют счёт. Отчёт `docs/futures-iteration-17.md`.
+- [x] Итерация 18: тейк +1% или +2% при стопе −1%, маржа 1% и 5%, связка RSI и коробки (`tune`). Средняя сделка остаётся отрицательной, на бумагу не поставлено. Отчёт `docs/futures-iteration-18.md`.
+- [ ] Бумажные уровни: `paper run --strategy levels` в tmux `paper-levels`. Сводка `paper status --strategy levels`.
+- [ ] Архив стакана (`book`, tmux `book-recorder`) копить, пока его хватит на тест стен ликвидности. Исторический стакан Bybit покрывает только ±0,05%.
+- [ ] Бумажное наблюдение `squeeze_break_down` 4h: `paper run --strategy squeeze` в tmux `paper-squeeze`. Оценка через 3 месяца или 300 сделок.
+- [ ] Модель лимитных входов для кандидата.
 - [ ] Порог комиссии для отката на 15m и модель лимитных заявок.
 - [ ] Новые данные: стакан, ликвидации.
 - [ ] Carry с maker-комиссией и порогом funding выше издержек. Holdout 2026-02-15…2026-11-27 для carry уже потрачен, нужно новое окно.
