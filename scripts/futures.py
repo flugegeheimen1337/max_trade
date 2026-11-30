@@ -360,6 +360,21 @@ def cmd_book() -> int:
                        path, entrypoint="python3")
 
 
+def cmd_schemes() -> int:
+    research = load_research()
+    win = windows(research)
+    datadir, universe, _ = data_source(research, True)
+    spans = {"early": win["early"], "discovery": win["development"], "validation": win["validation"]}
+    out = RESEARCH_DIR / "events" / "schemes.json"
+    path = RESEARCH_DIR / "configs" / "schemes.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    return compose_run(
+        ["-m", "research.schemes", "--datadir", datadir, "--universe", universe,
+         "--windows", *[f"{label}={span}" for label, span in spans.items()],
+         "--book", container_path(RESEARCH_DIR / "book"), "--out", container_path(out)],
+        path, entrypoint="python3")
+
+
 def cmd_tune(holdout: str | None) -> int:
     research = load_research()
     win = windows(research)
@@ -598,6 +613,7 @@ def main(argv: list[str] | None = None) -> int:
     history = sub.add_parser("history", help="all Bybit USDT perpetuals, active and closed")
     history.add_argument("step", choices=("instruments", "daily", "pit", "hourly", "listing-funding", "intraday"))
     history.add_argument("--shard", default="0/1", help="i/n for parallel hourly downloads")
+    sub.add_parser("schemes", help="joins of the two surviving signals with fee and funding")
     tune = sub.add_parser("tune", help="percent targets and a 1% stake on the pace signals")
     tune.add_argument("--holdout", help="the configuration chosen in the earlier run")
     pace = sub.add_parser("pace", help="10-50 trades a day, RSI and range breaks, leverage capped at 10")
@@ -656,6 +672,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_open_interest(pair_set(args.set), args.start)
     if args.command == "scan":
         return cmd_scan(args.timeframes, args.wide, args.levels)
+    if args.command == "schemes":
+        return cmd_schemes()
     if args.command == "tune":
         return cmd_tune(args.holdout)
     if args.command == "pace":
