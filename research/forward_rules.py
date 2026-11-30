@@ -418,8 +418,8 @@ def execution_fill(direction: int, quote: dict) -> dict | None:
 
     A long buys the ask and sells the bid. A short does the opposite. The spread
     is the slippage. Fee is the public taker rate twice. Funding is charged only
-    when the stored funding timestamp falls inside the hold. A missing quote is
-    not a trade.
+    when the stored funding timestamp falls inside the hold. The reference quote
+    is the second after the signal. A missing, early, or stale quote is not a trade.
     """
     if direction == 0:
         return None
@@ -433,6 +433,13 @@ def execution_fill(direction: int, quote: dict) -> dict | None:
         age = quote.get(age_key)
         if age is None or age > QUOTE_MAX_AGE_MS or age < 0:
             return None
+    signal_second = quote.get("signal_second")
+    ref_second = quote.get("ref_second")
+    due_second = quote.get("due_second")
+    if None in (signal_second, ref_second, due_second):
+        return None
+    if int(ref_second) <= int(signal_second) or int(due_second) < int(ref_second):
+        return None
     if direction > 0:
         entry, exit_price = entry_ask, exit_bid
         gross = exit_price / entry - 1
@@ -442,9 +449,7 @@ def execution_fill(direction: int, quote: dict) -> dict | None:
     if entry <= 0:
         return None
     funding_due = quote.get("next_funding")
-    ref_second = quote.get("ref_second")
-    due_second = quote.get("due_second")
-    if funding_due is None or ref_second is None or due_second is None:
+    if funding_due is None:
         return None
     if ref_second <= int(funding_due) <= due_second:
         if quote.get("funding") is None:

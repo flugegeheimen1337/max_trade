@@ -448,13 +448,14 @@ def cmd_forward(detach: bool = False) -> int:
         path, entrypoint="python3", detach=detach)
 
 
-def cmd_archive() -> int:
+def cmd_archive(check: bool = False) -> int:
     research = load_research()
     path = RESEARCH_DIR / "configs" / "forward.json"
     write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
-    return compose_run(
-        ["-m", "research.forward_archive", "--root", "/freqtrade/user_data/research"],
-        path, entrypoint="python3")
+    argv = ["-m", "research.forward_archive", "--root", "/freqtrade/user_data/research"]
+    if check:
+        argv.append("--check")
+    return compose_run(argv, path, entrypoint="python3")
 
 
 def cmd_keep() -> int:
@@ -745,7 +746,8 @@ def main(argv: list[str] | None = None) -> int:
     tape.add_argument("--detach", action="store_true")
     forward = sub.add_parser("forward", help="iteration 23: public forward collector, no orders")
     forward.add_argument("--detach", action="store_true")
-    sub.add_parser("archive", help="archive finished collector days to zstd parquet")
+    archive = sub.add_parser("archive", help="archive finished collector days to zstd parquet")
+    archive.add_argument("--check", action="store_true")
     sub.add_parser("keep", help="keep paper and collectors running, no scoring")
     report = sub.add_parser("forward-report", help="iteration 23: daily paper and collection snapshot, no scoring")
     report.add_argument("--loop", action="store_true")
@@ -827,7 +829,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "forward":
         return cmd_forward(args.detach)
     if args.command == "archive":
-        return cmd_archive()
+        return cmd_archive(check=args.check)
     if args.command == "keep":
         return cmd_keep()
     if args.command == "forward-report":

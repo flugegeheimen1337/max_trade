@@ -33,6 +33,71 @@ def _lines(path: Path):
                 yield line
 
 
+def archive_path(root: Path, stored: str) -> Path:
+    text = stored.replace("\\", "/")
+    marker = "/archive/"
+    index = text.rfind(marker)
+    if index >= 0:
+        return root / text[index + 1:]
+    return root / stored
+
+
+def restored_sha256(path: Path) -> tuple[int, str]:
+    import pyarrow.parquet as pq
+
+    digest = hashlib.sha256()
+    rows = 0
+    for group in pq.ParquetFile(path).iter_batches(columns=["line"]):
+        for line in group.column(0).to_pylist():
+            digest.update(line.encode())
+            rows += 1
+    return rows, digest.hexdigest()
+
+
+def restore_file(parquet: Path, dest: Path, expected_sha: str) -> dict:
+    """Write the original lines back. The destination is kept only if the hash matches."""
+    import pyarrow.parquet as pq
+
+    digest = hashlib.sha256()
+    rows = 0
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    temporary = dest.with_suffix(dest.suffix + ".tmp")
+    with temporary.open("w", encoding="utf-8") as handle:
+        for group in pq.ParquetFile(parquet).iter_batches(columns=["line"]):
+            for line in group.column(0).to_pylist():
+                digest.update(line.encode())
+                handle.write(line + "\n")
+                rows += 1
+    actual = digest.hexdigest()
+    if actual != expected_sha:
+        temporary.unlink(missing_ok=True)
+        raise RuntimeError(f"restore hash mismatch for {parquet.name}")
+    temporary.replace(dest)
+    return {"rows": rows, "sha256": actual}
+
+
+def check_manifest(root: Path) -> list[dict]:
+    manifest = root / "archive" / "manifest.jsonl"
+    checked = []
+    if not manifest.exists():
+        return checked
+    for raw in manifest.read_text(encoding="utf-8").splitlines():
+        if not raw.strip():
+            continue
+        item = json.loads(raw)
+        path = archive_path(root, str(item.get("archive") or ""))
+        if not path.is_file():
+            checked.append({"archive": path.name, "rows": 0, "ok": False})
+            continue
+        rows, digest = restored_sha256(path)
+        checked.append({
+            "archive": path.name,
+            "rows": rows,
+            "ok": rows == item.get("rows") and digest == item.get("sha256"),
+        })
+    return checked
+
+
 def archive_file(src: Path, dest: Path) -> dict:
     import pyarrow as pa
     import pyarrow.parquet as pq
@@ -110,7 +175,14 @@ def archive_completed(root: Path, today: str | None = None) -> list[dict]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Archive finished collector files. No scoring.")
     parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--check", action="store_true")
     args = parser.parse_args(argv)
+    if args.check:
+        failed = False
+        for info in check_manifest(args.root):
+            print(f"{info['archive']} {info['rows']} {'ok' if info['ok'] else 'mismatch'}")
+            failed = failed or not info["ok"]
+        return 1 if failed else 0
     for info in archive_completed(args.root):
         print(f"{info['source']} {info['rows']} rows")
     return 0

@@ -1,0 +1,14 @@
+[Unit]
+Description=Max trade research lab keeper
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/flugegeheimen/max_trade
+Environment=PYTHONPATH=/home/flugegeheimen/max_trade
+ExecStart=/usr/bin/python3 -m research.lab_keep --root /home/flugegeheimen/max_trade
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=default.target

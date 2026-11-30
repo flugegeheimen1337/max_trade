@@ -1,6 +1,13 @@
 import json
+import os
+import subprocess
+import sys
+import threading
+from datetime import UTC, datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
-from research.forward_archive import archive_file
+from research.forward_archive import archive_file, check_manifest, restore_file
 from research.forward_recorder import Recorder
 from research.forward_report import disk_forecast, paper_section, render
 from research.forward_rules import (
@@ -13,7 +20,7 @@ from research.forward_rules import (
     pressure_sign,
     ready,
 )
-from research.lab_keep import service_missing
+from research.lab_keep import acquire_keeper, notify, record_alert, service_missing
 from research.paper_vah import Book
 
 
@@ -195,7 +202,7 @@ def test_a_stale_quote_and_a_missed_second_are_not_fills():
 
 def test_a_long_buys_the_ask_and_pays_the_fee():
     fill = execution_fill(1, {
-        "ref_bid": 100, "ref_ask": 101, "out_bid": 100, "out_ask": 101,
+        "signal_second": 0, "ref_bid": 100, "ref_ask": 101, "out_bid": 100, "out_ask": 101,
         "ref_age_ms": 100, "out_age_ms": 100, "funding": 0.0001,
         "next_funding": 10_000, "ref_second": 1, "due_second": 20,
     })
@@ -205,6 +212,24 @@ def test_a_long_buys_the_ask_and_pays_the_fee():
     assert fill["funding"] == 0
     assert fill["net"] < 0
     assert execution_fill(1, {"ref_bid": 100, "ref_ask": 101}) is None
+
+
+def test_funding_inside_the_hold_and_the_fill_waits_one_second():
+    quote = {
+        "signal_second": 0, "ref_second": 1, "due_second": 20,
+        "ref_bid": 100, "ref_ask": 101, "out_bid": 100, "out_ask": 101,
+        "ref_age_ms": 100, "out_age_ms": 100, "funding": 0.0001, "next_funding": 10,
+    }
+    long = execution_fill(1, quote)
+    short = execution_fill(-1, quote)
+    assert long["funding"] == -0.0001
+    assert short["funding"] == 0.0001
+    assert long["fee"] == short["fee"] == 0.0011
+    assert short["entry"] == 100
+    assert short["exit"] == 101
+    assert execution_fill(1, dict(quote, ref_second=0)) is None
+    assert execution_fill(1, dict(quote, out_age_ms=3001)) is None
+    assert execution_fill(1, dict(quote, funding=None)) is None
 
 
 def test_two_coins_in_one_bucket_are_one_observation(tmp_path):
@@ -226,12 +251,120 @@ def test_two_coins_in_one_bucket_are_one_observation(tmp_path):
 def test_archive_restores_the_original_lines(tmp_path):
     source = tmp_path / "2026-11-29.jsonl"
     source.write_text('{"a":1}\n{"b":2}\n', encoding="utf-8")
-    dest = tmp_path / "out.parquet"
+    dest = tmp_path / "archive" / "book" / "2026-11-29.parquet"
     info = archive_file(source, dest)
     assert info["rows"] == 2
-    import pyarrow.parquet as pq
-    lines = pq.read_table(dest).column("line").to_pylist()
-    assert lines == ['{"a":1}', '{"b":2}']
+    source.unlink()
+    restored = tmp_path / "restored.jsonl"
+    assert restore_file(dest, restored, info["sha256"])["rows"] == 2
+    assert restored.read_text(encoding="utf-8") == '{"a":1}\n{"b":2}\n'
+    try:
+        restore_file(dest, tmp_path / "bad.jsonl", "0" * 64)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("a wrong hash was accepted")
+    assert not (tmp_path / "bad.jsonl").exists()
+    manifest = tmp_path / "archive" / "manifest.jsonl"
+    stored = dict(info)
+    stored["archive"] = "/freqtrade/user_data/research/archive/book/2026-11-29.parquet"
+    manifest.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    assert check_manifest(tmp_path)[0]["ok"] is True
+    stored["sha256"] = "0" * 64
+    manifest.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    assert check_manifest(tmp_path)[0]["ok"] is False
+
+
+def test_an_id_older_than_the_saved_tail_is_still_a_duplicate(tmp_path):
+    day = datetime.now(UTC).strftime("%Y-%m-%d")
+    folder = tmp_path / "trades"
+    folder.mkdir()
+    path = folder / f"{day}.jsonl"
+    with path.open("w", encoding="utf-8") as handle:
+        handle.write(json.dumps({"id": "old-id", "s": "BTCUSDT"}) + "\n")
+        handle.write("x" * 9_000_000 + "\n")
+    message = {"topic": "publicTrade.BTCUSDT", "data": [
+        {"s": "BTCUSDT", "S": "Buy", "v": "1", "p": "100", "T": 1000, "i": "old-id"}]}
+    recorder = Recorder(tmp_path)
+    recorder.market(message, 2.0)
+    assert recorder.duplicates == 1
+    assert sum("old-id" in line for line in path.read_text(encoding="utf-8").splitlines()) == 1
+    path.write_text('{"id":"fresh"}\n', encoding="utf-8")
+    again = Recorder(tmp_path)
+    again.market(message, 3.0)
+    assert again.duplicates == 1
+
+
+def test_two_keepers_cannot_hold_the_lock(tmp_path):
+    path = tmp_path / "forward" / "keeper.pid"
+    held = acquire_keeper(path)
+    assert held is not None
+    env = os.environ.copy()
+    root = str(Path(__file__).resolve().parents[1])
+    env["PYTHONPATH"] = root + os.pathsep + env.get("PYTHONPATH", "")
+    code = (
+        "import sys\n"
+        "from pathlib import Path\n"
+        "from research.lab_keep import acquire_keeper\n"
+        "sys.exit(0 if acquire_keeper(Path(sys.argv[1])) is None else 1)\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code, str(path)], env=env, check=False)
+    assert result.returncode == 0
+    held.close()
+    again = acquire_keeper(path)
+    assert again is not None
+    again.close()
+
+
+def test_telegram_file_sends_disk_and_keeper_warnings(tmp_path, monkeypatch):
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
+    research = tmp_path / "research"
+    record_alert(research, "keeper", "Сторож остановил цикл: RuntimeError('x')")
+    record_alert(research, "keeper", "Сторож остановил цикл: RuntimeError('x')")
+    samples = research / "forward" / "disk_samples.jsonl"
+    samples.write_text('{"t":0,"bytes":0,"free":1000}\n{"t":86400,"bytes":100,"free":1000}\n', encoding="utf-8")
+    ready = research / "forward" / "ready.jsonl"
+    ready.write_text(json.dumps({"hypothesis": "microprice_deviation", "buckets": 300}) + "\n", encoding="utf-8")
+    seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            seen.append((self.path, self.rfile.read(length)))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, format, *args):
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        notify(research)
+        assert seen == []
+        assert (research / "forward" / "alerts.jsonl").read_text(encoding="utf-8").count("Сторож") == 1
+        assert "Диск" in (research / "forward" / "alerts.jsonl").read_text(encoding="utf-8")
+        state = json.loads((research / "forward" / "notify.json").read_text(encoding="utf-8"))
+        assert state["telegram"] == "not_configured"
+        assert state["ready"] == []
+        (research / "telegram.env").write_text(
+            "TELEGRAM_BOT_TOKEN=test-token\nTELEGRAM_CHAT_ID=42\n", encoding="utf-8")
+        monkeypatch.setattr(
+            "research.lab_keep.TELEGRAM_URL",
+            f"http://127.0.0.1:{server.server_address[1]}/bot{{token}}/sendMessage",
+        )
+        notify(research)
+    finally:
+        server.shutdown()
+    texts = [json.loads(body)["text"] for _, body in seen]
+    assert any(text.startswith("Сторож") for text in texts)
+    assert any(text.startswith("Диск") for text in texts)
+    assert any("Доходность не считалась" in text for text in texts)
+    assert all(json.loads(body)["chat_id"] == "42" for _, body in seen)
+    assert all(path.startswith("/bottest-token/sendMessage") for path, _ in seen)
 
 
 def test_disk_forecast_and_a_running_service_is_not_started_again():

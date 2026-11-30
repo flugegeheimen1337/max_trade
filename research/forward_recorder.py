@@ -58,7 +58,9 @@ class Recorder:
         self.started = int(time.time())
         self.last_closed = self.started - 1
         self.ids: set[str] = set()
-        self.id_order: deque[str] = deque()
+        self._id_file = None
+        self._offset_path: Path | None = None
+        self._id_day: str | None = None
         self.lags: deque[int] = deque(maxlen=2000)
         self.reconnects = {"market": 0, "book": 0}
         self.messages = {"market": 0, "book": 0}
@@ -140,14 +142,10 @@ class Recorder:
                 state.on_liquidation(str(side), notional)
                 continue
             trade_id = item.get("i")
-            if trade_id:
-                if trade_id in self.ids:
-                    self.duplicates += 1
-                    continue
-                self.ids.add(trade_id)
-                self.id_order.append(trade_id)
-                if len(self.id_order) > 200_000:
-                    self.ids.discard(self.id_order.popleft())
+            trade_key = str(trade_id) if trade_id else None
+            if trade_key and trade_key in self.ids:
+                self.duplicates += 1
+                continue
             if stamp is not None:
                 previous = self.last_trade.get(symbol)
                 current = int(stamp)
@@ -157,6 +155,7 @@ class Recorder:
             state.on_trade(str(side), notional)
             self._append("trades", {"s": symbol, "side": side, "notional": notional, "t": stamp,
                                     "received": int(received * 1000), "id": trade_id})
+            self._index_trade(trade_key)
 
     def _ticker(self, message: dict, received: float) -> None:
         data = _data(message)
@@ -345,7 +344,7 @@ class Recorder:
                 if line.strip():
                     self.announced.add(json.loads(line)["hypothesis"])
         day = datetime.now(UTC).strftime("%Y-%m-%d")
-        self._load_trade_ids(self.out / "trades" / f"{day}.jsonl")
+        self._open_trade_index(self.out / "trades" / f"{day}.jsonl")
         self._load_suppress(self.out / "signals" / f"{day}.jsonl")
         for name, values in self.buckets.items():
             self.outcomes[name] = max(self.outcomes[name], len(values))
@@ -365,25 +364,73 @@ class Recorder:
                 if second is not None:
                     self.buckets[item["hypothesis"]].add(int(second) // BUCKET_SECONDS)
 
-    def _load_trade_ids(self, path: Path) -> None:
-        if not path.exists():
-            return
-        size = path.stat().st_size
-        with path.open("rb") as handle:
-            handle.seek(max(0, size - 8_000_000))
-            text = handle.read().decode("utf-8", errors="ignore")
-        lines = text.splitlines()
-        if size > 8_000_000 and lines:
-            lines = lines[1:]
-        for line in lines:
+    def _open_trade_index(self, path: Path) -> None:
+        """Load every stored trade id, including ones older than any file tail."""
+        if self._id_file is not None:
+            self._id_file.close()
+            self._id_file = None
+        id_path = path.with_name(path.stem + ".ids")
+        offset_path = path.with_name(path.stem + ".off")
+        offset = 0
+        if id_path.exists():
+            with id_path.open(encoding="utf-8") as handle:
+                for line in handle:
+                    trade_id = line.strip()
+                    if trade_id:
+                        self.ids.add(trade_id)
+        if offset_path.exists():
             try:
-                item = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            trade_id = item.get("id")
-            if trade_id:
-                self.ids.add(str(trade_id))
-                self.id_order.append(str(trade_id))
+                offset = int(offset_path.read_text(encoding="utf-8").strip() or "0")
+            except ValueError:
+                offset = 0
+        id_path.parent.mkdir(parents=True, exist_ok=True)
+        extra: list[str] = []
+        if path.exists():
+            size = path.stat().st_size
+            if offset > size or offset < 0:
+                offset = 0
+            with path.open("rb") as handle:
+                if offset:
+                    handle.seek(offset - 1)
+                    if handle.read(1) != b"\n":
+                        handle.readline()
+                else:
+                    handle.seek(0)
+                while True:
+                    raw = handle.readline()
+                    if not raw:
+                        break
+                    try:
+                        item = json.loads(raw)
+                    except json.JSONDecodeError:
+                        continue
+                    trade_id = item.get("id")
+                    if trade_id is None:
+                        continue
+                    trade_id = str(trade_id)
+                    if trade_id not in self.ids:
+                        self.ids.add(trade_id)
+                        extra.append(trade_id)
+            if extra:
+                with id_path.open("a", encoding="utf-8") as handle:
+                    handle.write("\n".join(extra) + "\n")
+            offset_path.write_text(str(size), encoding="utf-8")
+        self._offset_path = offset_path
+        self._id_day = path.stem
+        self._id_file = id_path.open("a", encoding="utf-8")
+
+    def _index_trade(self, trade_id: str | None) -> None:
+        day = datetime.now(UTC).strftime("%Y-%m-%d")
+        if self._id_day != day:
+            self._open_trade_index(self.out / "trades" / f"{day}.jsonl")
+        if trade_id and trade_id not in self.ids:
+            self.ids.add(trade_id)
+            if self._id_file is not None:
+                self._id_file.write(trade_id + "\n")
+                self._id_file.flush()
+        trade_path = self.out / "trades" / f"{day}.jsonl"
+        if self._offset_path is not None and trade_path.exists():
+            self._offset_path.write_text(str(trade_path.stat().st_size), encoding="utf-8")
 
     def _load_suppress(self, path: Path) -> None:
         if not path.exists():

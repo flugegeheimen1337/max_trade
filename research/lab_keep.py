@@ -7,6 +7,7 @@ does not create a second copy. It does not score the eight hypotheses.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import shutil
@@ -21,6 +22,7 @@ from zoneinfo import ZoneInfo
 from research.forward_report import disk_forecast, write
 
 DUBAI = ZoneInfo("Asia/Dubai")
+TELEGRAM_URL = "https://api.telegram.org/bot{token}/sendMessage"
 SERVICES = (
     ("paper-vah", ("research.paper_vah", '"vah"'), ("paper", "run", "--strategy", "vah", "--detach")),
     ("paper-squeeze", ("research.paper_vah", '"squeeze"'), ("paper", "run", "--strategy", "squeeze", "--detach")),
@@ -62,20 +64,62 @@ def telegram_credentials(research: Path) -> tuple[str, str] | None:
     return None
 
 
-def send_telegram(token: str, chat: str, text: str) -> bool:
+def send_telegram(token: str, chat: str, text: str, opener=None) -> bool:
     body = json.dumps({"chat_id": chat, "text": text[:4000]}).encode()
     request = urllib.request.Request(
-        "https://api.telegram.org/bot" + token + "/sendMessage",
+        TELEGRAM_URL.format(token=token),
         data=body,
         headers={"Content-Type": "application/json"},
     )
+    opener = opener or urllib.request.urlopen
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
+        with opener(request, timeout=20) as response:
             response.read()
         return True
     except (OSError, urllib.error.URLError):
         print("telegram send failed", flush=True)
         return False
+
+
+def acquire_keeper(path: Path):
+    """Exclusive lock. A second start, even in the same moment, gets nothing."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = path.open("a+")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        return None
+    handle.seek(0)
+    handle.truncate()
+    handle.write(str(os.getpid()))
+    handle.flush()
+    return handle
+
+
+def record_alert(research: Path, kind: str, text: str) -> None:
+    path = research / "forward" / "alerts.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        lines = path.read_text(encoding="utf-8").splitlines()
+        if lines:
+            try:
+                last = json.loads(lines[-1])
+            except json.JSONDecodeError:
+                last = {}
+            if last.get("kind") == kind and last.get("text") == text:
+                return
+    row = {"t": int(time.time()), "kind": kind, "text": text}
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def disk_alert_text(forecast: dict | None) -> str | None:
+    if not forecast:
+        return None
+    if forecast["days_remaining"] < 30 or forecast["free_gb"] < 50:
+        return f"Диск: свободно {forecast['free_gb']:.0f} ГБ, прогноз {forecast['days_remaining']:.0f} суток."
+    return None
 
 
 def _notify(research: Path) -> dict:
@@ -164,13 +208,11 @@ def notify(research: Path) -> None:
                 continue
             item = json.loads(line)
             name = item["hypothesis"]
-            if name in sent:
+            if name in sent or credentials is None:
                 continue
             message = (f"Гипотеза {name} достигла критерия готовности: "
                        f"{item.get('buckets')} независимых 5-минутных вёдер. Доходность не считалась.")
-            if credentials is None:
-                sent.add(name)
-            elif send_telegram(*credentials, message):
+            if send_telegram(*credentials, message):
                 sent.add(name)
     state["ready"] = sorted(sent)
     samples = []
@@ -178,10 +220,23 @@ def notify(research: Path) -> None:
     if sample_path.exists():
         samples = [json.loads(line) for line in sample_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     forecast = disk_forecast(samples[-48:])
-    if (credentials and forecast and state.get("disk") != dubai
-            and (forecast["days_remaining"] < 30 or forecast["free_gb"] < 50)):
-        if send_telegram(*credentials, f"Диск: свободно {forecast['free_gb']:.0f} ГБ, прогноз {forecast['days_remaining']:.0f} суток."):
-            state["disk"] = dubai
+    warning = disk_alert_text(forecast)
+    if warning and state.get("disk_noted") != dubai:
+        record_alert(research, "disk", warning)
+        state["disk_noted"] = dubai
+    sent_alerts = set(state.get("alerts") or [])
+    alert_path = research / "forward" / "alerts.jsonl"
+    if credentials and alert_path.exists():
+        for line in alert_path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            item = json.loads(line)
+            key = f"{item.get('t')}:{item.get('kind')}"
+            if key in sent_alerts:
+                continue
+            if send_telegram(*credentials, str(item.get("text") or "")):
+                sent_alerts.add(key)
+    state["alerts"] = sorted(sent_alerts)
     state["telegram"] = "configured" if credentials else "not_configured"
     _save_notify(research, state)
 
@@ -201,19 +256,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args(argv)
     research = args.root / "user_data" / "research"
-    pid_path = research / "forward" / "keeper.pid"
-    pid_path.parent.mkdir(parents=True, exist_ok=True)
-    if pid_path.exists():
-        try:
-            old = int(pid_path.read_text(encoding="utf-8").strip())
-            os.kill(old, 0)
-        except (OSError, ValueError):
-            old = None
-        else:
-            if old != os.getpid():
-                print("keeper already running")
-                return 0
-    pid_path.write_text(str(os.getpid()), encoding="utf-8")
+    lock = acquire_keeper(research / "forward" / "keeper.pid")
+    if lock is None:
+        print("keeper already running")
+        return 0
     if args.once:
         once(args.root)
         return 0
@@ -221,7 +267,12 @@ def main(argv: list[str] | None = None) -> int:
         try:
             once(args.root)
         except Exception as error:
-            print(f"keeper error {error!r}", flush=True)
+            text = f"Сторож остановил цикл: {error!r}"
+            print(text, flush=True)
+            try:
+                record_alert(research, "keeper", text)
+            except OSError:
+                pass
         time.sleep(60)
 
 
