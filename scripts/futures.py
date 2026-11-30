@@ -68,12 +68,13 @@ def container_path(path: Path) -> str:
     return CONTAINER_ROOT + "/" + str(path.relative_to(ROOT / "user_data"))
 
 
-def compose_run(args: list[str], config_path: Path, *, entrypoint: str | None = None) -> int:
-    command = [
-        "docker", "compose", "run", "--rm", "-T", "--no-deps",
+def compose_run(args: list[str], config_path: Path, *, entrypoint: str | None = None, detach: bool = False) -> int:
+    command = ["docker", "compose", "run", "--rm", "--no-deps"]
+    command.append("-d" if detach else "-T")
+    command.extend([
         "-e", "LAB_MODE=futures_research",
         "-e", f"LAB_CONFIG={container_path(config_path)}",
-    ]
+    ])
     if entrypoint:
         command.extend(["--entrypoint", entrypoint])
     command.append("freqtrade")
@@ -277,7 +278,7 @@ def cmd_trades(holdout: str | None, only: str | None = None) -> int:
     return compose_run(args, path, entrypoint="python3")
 
 
-def cmd_paper(command: str, strategy: str = "vah") -> int:
+def cmd_paper(command: str, strategy: str = "vah", detach: bool = False) -> int:
     research = load_research()
     path = RESEARCH_DIR / "configs" / "paper.json"
     write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
@@ -287,7 +288,7 @@ def cmd_paper(command: str, strategy: str = "vah") -> int:
     else:
         module, out = "research.paper_vah", RESEARCH_DIR / "paper" / strategy
     return compose_run(["-m", module, command, "--strategy", strategy, "--out", container_path(out)],
-                       path, entrypoint="python3")
+                       path, entrypoint="python3", detach=detach)
 
 
 def cmd_analog(holdout: str | None) -> int:
@@ -352,12 +353,12 @@ def cmd_sizing() -> int:
                         "--out", container_path(RESEARCH_DIR / "events" / "sizing.json")], path, entrypoint="python3")
 
 
-def cmd_book() -> int:
+def cmd_book(detach: bool = False) -> int:
     research = load_research()
     path = RESEARCH_DIR / "configs" / "book.json"
     write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
     return compose_run(["-m", "research.book_recorder", "--out", container_path(RESEARCH_DIR / "book")],
-                       path, entrypoint="python3")
+                       path, entrypoint="python3", detach=detach)
 
 
 def cmd_hysteresis() -> int:
@@ -438,13 +439,28 @@ def cmd_edge() -> int:
         path, entrypoint="python3")
 
 
-def cmd_forward() -> int:
+def cmd_forward(detach: bool = False) -> int:
     research = load_research()
     path = RESEARCH_DIR / "configs" / "forward.json"
     write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
     return compose_run(
         ["-m", "research.forward_recorder", "--out", container_path(RESEARCH_DIR / "forward")],
+        path, entrypoint="python3", detach=detach)
+
+
+def cmd_archive() -> int:
+    research = load_research()
+    path = RESEARCH_DIR / "configs" / "forward.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    return compose_run(
+        ["-m", "research.forward_archive", "--root", "/freqtrade/user_data/research"],
         path, entrypoint="python3")
+
+
+def cmd_keep() -> int:
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(ROOT)
+    return subprocess.call([sys.executable, "-m", "research.lab_keep", "--root", str(ROOT)], env=env, cwd=ROOT)
 
 
 def cmd_forward_report(loop: bool) -> int:
@@ -456,13 +472,13 @@ def cmd_forward_report(loop: bool) -> int:
     return subprocess.call(command, env=env)
 
 
-def cmd_tape() -> int:
+def cmd_tape(detach: bool = False) -> int:
     research = load_research()
     path = RESEARCH_DIR / "configs" / "tape.json"
     write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
     return compose_run(
         ["-m", "research.tape_recorder", "--out", container_path(RESEARCH_DIR / "tape")],
-        path, entrypoint="python3")
+        path, entrypoint="python3", detach=detach)
 
 
 def cmd_schemes() -> int:
@@ -725,8 +741,12 @@ def main(argv: list[str] | None = None) -> int:
     fetch.add_argument("--kind", choices=("bybit", "okx", "depth"), required=True)
     sub.add_parser("replicate", help="iteration 22: one 24h flow replication, no holdout")
     sub.add_parser("depth", help="iteration 22: five one-percent depth cells, no holdout")
-    sub.add_parser("tape", help="record public trades and liquidations, read-only")
-    sub.add_parser("forward", help="iteration 23: public forward collector, no orders")
+    tape = sub.add_parser("tape", help="record public trades and liquidations, read-only")
+    tape.add_argument("--detach", action="store_true")
+    forward = sub.add_parser("forward", help="iteration 23: public forward collector, no orders")
+    forward.add_argument("--detach", action="store_true")
+    sub.add_parser("archive", help="archive finished collector days to zstd parquet")
+    sub.add_parser("keep", help="keep paper and collectors running, no scoring")
     report = sub.add_parser("forward-report", help="iteration 23: daily paper and collection snapshot, no scoring")
     report.add_argument("--loop", action="store_true")
     sub.add_parser("schemes", help="joins of the two surviving signals with fee and funding")
@@ -738,7 +758,8 @@ def main(argv: list[str] | None = None) -> int:
     imbalance.add_argument("--holdout", help="the configuration chosen in the earlier run")
     levels = sub.add_parser("levels", help="support/resistance levels with 1R risk")
     levels.add_argument("--holdout", help="the configuration chosen in the earlier run")
-    sub.add_parser("book", help="record the public order book once a minute, read-only")
+    book = sub.add_parser("book", help="record the public order book once a minute, read-only")
+    book.add_argument("--detach", action="store_true")
     sub.add_parser("sizing", help="position size and leverage for the selected signals")
     intraday = sub.add_parser("intraday", help="level breakouts on 5m and 15m")
     intraday.add_argument("--holdout", help="the configuration chosen in the earlier run")
@@ -749,6 +770,7 @@ def main(argv: list[str] | None = None) -> int:
     analog.add_argument("--holdout", help="the WxH config chosen in the earlier run")
     paper = sub.add_parser("paper", help="paper observation of research candidates, no orders")
     paper.add_argument("paper_command", choices=("run", "once", "status"))
+    paper.add_argument("--detach", action="store_true")
     paper.add_argument("--strategy", choices=("vah", "squeeze", "levels", "1h_break_3R", "1h_retest_3R",
                                               "1h_reject_3R", "4h_break_3R"), default="vah")
     grid = sub.add_parser("grid", help="monthly grid bot on the wide universe")
@@ -801,9 +823,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "depth":
         return cmd_depth()
     if args.command == "tape":
-        return cmd_tape()
+        return cmd_tape(args.detach)
     if args.command == "forward":
-        return cmd_forward()
+        return cmd_forward(args.detach)
+    if args.command == "archive":
+        return cmd_archive()
+    if args.command == "keep":
+        return cmd_keep()
     if args.command == "forward-report":
         return cmd_forward_report(args.loop)
     if args.command == "schemes":
@@ -817,7 +843,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "levels":
         return cmd_levels(args.holdout)
     if args.command == "book":
-        return cmd_book()
+        return cmd_book(args.detach)
     if args.command == "sizing":
         return cmd_sizing()
     if args.command == "intraday":
@@ -827,7 +853,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "analog":
         return cmd_analog(args.holdout)
     if args.command == "paper":
-        return cmd_paper(args.paper_command, args.strategy)
+        return cmd_paper(args.paper_command, args.strategy, args.detach)
     if args.command == "grid":
         return cmd_grid(args.holdout)
     if args.command == "trades":
