@@ -1,0 +1,665 @@
+{
+ "pairs": 265,
+ "holdout_loaded": false,
+ "cells": {
+  "xs_momentum_1h": {
+   "role": "hypothesis",
+   "passed": false,
+   "checks": {
+    "early": false,
+    "development": false,
+    "validation": false,
+    "development_stress": false,
+    "development_top_coin_le_50": true
+   },
+   "windows": {
+    "early": {
+     "bars": 17520,
+     "return": -10.282948521364881,
+     "return_gross": -1.9709753070791682,
+     "cost": 8.311973214285715,
+     "sharpe": -16.752657149199095,
+     "t": -23.691834946183953,
+     "max_drawdown": -10.294331394577057,
+     "compounded": -0.9999692946439733,
+     "turnover_per_bar": 0.8625958088714938,
+     "breakeven_fee": -0.0001304186612428465,
+     "gross_sharpe": -3.2544081581791704,
+     "gross_t": -4.6024281547946275,
+     "top_coin_share": 0.17794507054590147,
+     "top_coin": "LUNA/USDT:USDT",
+     "stress_return": -17.08365387850774
+    },
+    "development": {
+     "bars": 20544,
+     "return": -18.47370617713311,
+     "return_gross": -1.1076427842759657,
+     "cost": 17.366063392857143,
+     "sharpe": -27.33594357689221,
+     "t": -41.86243820729049,
+     "max_drawdown": -18.47243647195187,
+     "compounded": -0.9999999914683971,
+     "turnover_per_bar": 1.5369285783822875,
+     "breakeven_fee": -3.508011675244451e-05,
+     "gross_sharpe": -1.6399922677844605,
+     "gross_t": -2.5114946106559963,
+     "top_coin_share": 0.10038898928323317,
+     "top_coin": "RUNE/USDT:USDT",
+     "stress_return": -32.68230349856168
+    },
+    "validation": {
+     "bars": 6840,
+     "return": -6.112143681031883,
+     "return_gross": -0.36773743103188333,
+     "cost": 5.744406249999999,
+     "sharpe": -25.59390306345823,
+     "t": -22.61582935135959,
+     "max_drawdown": -6.143727633355271,
+     "compounded": -0.9978693117272769,
+     "turnover_per_bar": 1.5269554093567252,
+     "breakeven_fee": -3.520913707444278e-05,
+     "gross_sharpe": -1.5403347561408074,
+     "gross_t": -1.36110338085111,
+     "top_coin_share": 0.12586961660765572,
+     "top_coin": "JELLYJELLY/USDT:USDT",
+     "stress_return": -10.812112431031883
+    }
+   }
+  },
+  "xs_momentum_4h": {
+   "role": "hypothesis",
+   "passed": false,
+   "checks": {
+    "early": false,
+    "development": false,
+    "validation": false,
+    "development_stress": false,
+    "development_top_coin_le_50": true
+   },
+   "windows": {
+    "early": {
+     "bars": 4380,
+     "return": -3.0364179906497015,
+     "return_gross": -0.9529361454116063,
+     "cost": 2.0834818452380954,
+     "sharpe": -6.888505305638885,
+     "t": -9.741817627713534,
+     "max_drawdown": -3.0435707253846607,
+     "compounded": -0.954308372199814,
+     "turnover_per_bar": 0.8648741574255272,
+     "breakeven_fee": -0.00025155720995326887,
+     "gross_sharpe": -2.181307508882145,
+     "gross_t": -3.0848346627674004,
+     "top_coin_share": 0.29706930770086887,
+     "top_coin": "LUNA/USDT:USDT",
+     "stress_return": -4.741084954935416
+    },
+    "development": {
+     "bars": 5136,
+     "return": -4.526102729353334,
+     "return_gross": -0.17289201506762,
+     "cost": 4.353210714285715,
+     "sharpe": -6.878885012766337,
+     "t": -10.534368348104634,
+     "max_drawdown": -4.539652665781762,
+     "compounded": -0.9901511709343446,
+     "turnover_per_bar": 1.5410686470850021,
+     "breakeven_fee": -2.1843787155796735e-05,
+     "gross_sharpe": -0.2628440545336952,
+     "gross_t": -0.40252106023411166,
+     "top_coin_share": 0.06323956854854498,
+     "top_coin": "RUNE/USDT:USDT",
+     "stress_return": -8.087820586496193
+    },
+    "validation": {
+     "bars": 1710,
+     "return": -1.969406037228837,
+     "return_gross": -0.5195274658002655,
+     "cost": 1.4498785714285711,
+     "sharpe": -9.10397032318586,
+     "t": -8.04464402082459,
+     "max_drawdown": -2.091250595135101,
+     "compounded": -0.8647388569970741,
+     "turnover_per_bar": 1.5416040100250625,
+     "breakeven_fee": -0.00019707864632319185,
+     "gross_sharpe": -2.401371239302946,
+     "gross_t": -2.121950763925419,
+     "top_coin_share": 0.08115836950806658,
+     "top_coin": "ZEC/USDT:USDT",
+     "stress_return": -3.155670322943122
+    }
+   }
+  },
+  "xs_momentum_12h": {
+   "role": "hypothesis",
+   "passed": false,
+   "checks": {
+    "early": false,
+    "development": false,
+    "validation": false,
+    "development_stress": false,
+    "development_top_coin_le_50": true
+   },
+   "windows": {
+    "early": {
+     "bars": 1460,
+     "return": -0.46015365858972895,
+     "return_gross": 0.22308711521979482,
+     "cost": 0.6832407738095239,
+     "sharpe": -1.0742180961124552,
+     "t": -1.5191738004688393,
+     "max_drawdown": -0.5188513383161677,
+     "compounded": -0.39657475692417943,
+     "turnover_per_bar": 0.8508602413568166,
+     "breakeven_fee": 0.00017958224695338996,
+     "gross_sharpe": 0.52117258378716,
+     "gross_t": 0.73704933632883,
+     "top_coin_share": 0.15957388900374328,
+     "top_coin": "LUNA/USDT:USDT",
+     "stress_return": -1.0191688371611574
+    },
+    "development": {
+     "bars": 1712,
+     "return": -0.9765086014096723,
+     "return_gross": 0.4695494343046133,
+     "cost": 1.4460580357142858,
+     "sharpe": -1.557285568417197,
+     "t": -2.384837044150123,
+     "max_drawdown": -1.074247641433405,
+     "compounded": -0.6537890006342452,
+     "turnover_per_bar": 1.535745577436582,
+     "breakeven_fee": 0.0001785904731963076,
+     "gross_sharpe": 0.7485805923571505,
+     "gross_t": 1.1463810898855697,
+     "top_coin_share": 0.047500425332279585,
+     "top_coin": "XRP/USDT:USDT",
+     "stress_return": -2.159646994266815
+    },
+    "validation": {
+     "bars": 570,
+     "return": -0.40957729141077925,
+     "return_gross": 0.07436378001779212,
+     "cost": 0.48394107142857146,
+     "sharpe": -1.814197100185584,
+     "t": -1.6030994540300765,
+     "max_drawdown": -0.6392037013717091,
+     "compounded": -0.35739597474017404,
+     "turnover_per_bar": 1.543671679197995,
+     "breakeven_fee": 8.451458539993423e-05,
+     "gross_sharpe": 0.329522955842364,
+     "gross_t": 0.2911800876251166,
+     "top_coin_share": 0.2594153706286665,
+     "top_coin": "PIPPIN/USDT:USDT",
+     "stress_return": -0.8055290771250649
+    }
+   }
+  },
+  "xs_momentum_24h": {
+   "role": "hypothesis",
+   "passed": false,
+   "checks": {
+    "early": false,
+    "development": false,
+    "validation": false,
+    "development_stress": false,
+    "development_top_coin_le_50": true
+   },
+   "windows": {
+    "early": {
+     "bars": 730,
+     "return": -0.031555387204387664,
+     "return_gross": 0.3076603866051361,
+     "cost": 0.3392157738095238,
+     "sharpe": -0.08182814631891899,
+     "t": -0.11572247430806532,
+     "max_drawdown": -0.380514062948432,
+     "compounded": -0.06615834803899423,
+     "turnover_per_bar": 0.8448711676451401,
+     "breakeven_fee": 0.0004988365096719865,
+     "gross_sharpe": 0.7970673763525962,
+     "gross_t": 1.1272234937629817,
+     "top_coin_share": 0.19466086242990294,
+     "top_coin": "LUNA/USDT:USDT",
+     "stress_return": -0.3090955657758163
+    },
+    "development": {
+     "bars": 856,
+     "return": -0.6722659781962561,
+     "return_gross": 0.05435277180374379,
+     "cost": 0.72661875,
+     "sharpe": -1.0192171389730418,
+     "t": -1.5608356221563846,
+     "max_drawdown": -0.7692830759926007,
+     "compounded": -0.5346433863360776,
+     "turnover_per_bar": 1.5433703271028036,
+     "breakeven_fee": 4.114127868577446e-05,
+     "gross_sharpe": 0.0823920719422777,
+     "gross_t": 0.12617574406211005,
+     "top_coin_share": 0.06285925989157774,
+     "top_coin": "STX/USDT:USDT",
+     "stress_return": -1.2667722281962561
+    },
+    "validation": {
+     "bars": 285,
+     "return": -0.36085006183887325,
+     "return_gross": -0.12160988326744479,
+     "cost": 0.23924017857142854,
+     "sharpe": -1.5419764558366558,
+     "t": -1.362554054477381,
+     "max_drawdown": -0.45582343709964734,
+     "compounded": -0.32690801740667563,
+     "turnover_per_bar": 1.52625313283208,
+     "breakeven_fee": -0.0002795744268228133,
+     "gross_sharpe": -0.5196679114262351,
+     "gross_t": -0.45920002021782946,
+     "top_coin_share": 0.12216551069874935,
+     "top_coin": "PIPPIN/USDT:USDT",
+     "stress_return": -0.5565920261245876
+    }
+   }
+  },
+  "residual_revert_24h": {
+   "role": "hypothesis",
+   "passed": false,
+   "checks": {
+    "early": false,
+    "development": false,
+    "validation": false,
+    "development_stress": false,
+    "development_top_coin_le_50": true
+   },
+   "windows": {
+    "early": {
+     "bars": 730,
+     "return": -0.13348065829716627,
+     "return_gross": 0.10904594681924906,
+     "cost": 0.24252660511641538,
+     "sharpe": -0.24905733912587757,
+     "t": -0.3522202668003714,
+     "max_drawdown": -0.42090636622955746,
+     "compounded": -0.18622489398703668,
+     "turnover_per_bar": 0.6040513203397643,
+     "breakeven_fee": 0.0002472935730980864,
+     "gross_sharpe": 0.20347013456519364,
+     "gross_t": 0.2877502238399755,
+     "top_coin_share": 0.22091426576660053,
+     "top_coin": "XTZ/USDT:USDT",
+     "stress_return": -0.33191151702877886
+    },
+    "development": {
+     "bars": 856,
+     "return": -1.4601857412523342,
+     "return_gross": -0.9736757990814603,
+     "cost": 0.4865099421708744,
+     "sharpe": -1.5392010815617632,
+     "t": -2.3571423457261726,
+     "max_drawdown": -1.5882434446011642,
+     "compounded": -0.8095046517481141,
+     "turnover_per_bar": 1.0333686112380507,
+     "breakeven_fee": -0.001100741512301335,
+     "gross_sharpe": -1.0272278382610267,
+     "gross_t": -1.5731032580986801,
+     "top_coin_share": 0.10832823052728634,
+     "top_coin": "APE/USDT:USDT",
+     "stress_return": -1.858239330301232
+    },
+    "validation": {
+     "bars": 285,
+     "return": -0.2876412346771301,
+     "return_gross": -0.15111831850393592,
+     "cost": 0.13652291617319418,
+     "sharpe": -1.1745142642317283,
+     "t": -1.037849291870113,
+     "max_drawdown": -0.40890375996335027,
+     "compounded": -0.2788781113104791,
+     "turnover_per_bar": 0.870959592811446,
+     "breakeven_fee": -0.000608799441931963,
+     "gross_sharpe": -0.6174258219114179,
+     "gross_t": -0.5455829457058518,
+     "top_coin_share": 0.1516387633501627,
+     "top_coin": "LTC/USDT:USDT",
+     "stress_return": -0.39934180245519807
+    }
+   }
+  },
+  "oi_divergence_24h": {
+   "role": "hypothesis",
+   "passed": false,
+   "checks": {
+    "early": true,
+    "development": false,
+    "validation": false,
+    "development_stress": false,
+    "development_top_coin_le_50": true
+   },
+   "windows": {
+    "early": {
+     "bars": 730,
+     "return": 1.7198199803017542,
+     "return_gross": 2.300195738579424,
+     "cost": 0.5803757582776701,
+     "sharpe": 1.0231633516900873,
+     "t": 1.4469714884832343,
+     "max_drawdown": -0.5495162041208813,
+     "compounded": 1.7943529956107924,
+     "turnover_per_bar": 1.4455187005670487,
+     "breakeven_fee": 0.002179807888553153,
+     "gross_sharpe": 1.3687660059785358,
+     "gross_t": 1.9357274493700982,
+     "top_coin_share": 0.3379338855106881,
+     "top_coin": "LINK/USDT:USDT",
+     "stress_return": 1.244967087165478
+    },
+    "development": {
+     "bars": 856,
+     "return": -0.5291216536737757,
+     "return_gross": 0.28799633356716514,
+     "cost": 0.8171179872409409,
+     "sharpe": -0.3388481342091491,
+     "t": -0.518914192227743,
+     "max_drawdown": -1.1294505883774069,
+     "compounded": -0.6514903289457714,
+     "turnover_per_bar": 1.735594705269628,
+     "breakeven_fee": 0.00019384958590470307,
+     "gross_sharpe": 0.18444353908912467,
+     "gross_t": 0.2824580112310237,
+     "top_coin_share": 0.14420915659945036,
+     "top_coin": "LDO/USDT:USDT",
+     "stress_return": -1.1976727341436364
+    },
+    "validation": {
+     "bars": 285,
+     "return": -0.8743762942874627,
+     "return_gross": -0.6109615432523159,
+     "cost": 0.2634147510351468,
+     "sharpe": -1.5035658380395391,
+     "t": -1.328612846869224,
+     "max_drawdown": -1.0455756793567317,
+     "compounded": -0.6664512972605816,
+     "turnover_per_bar": 1.6804768806069967,
+     "breakeven_fee": -0.0012756645080363716,
+     "gross_sharpe": -1.0510482539814976,
+     "gross_t": -0.928749628110773,
+     "top_coin_share": 0.15692491790715737,
+     "top_coin": "VIRTUAL/USDT:USDT",
+     "stress_return": -1.0898974542253101
+    }
+   }
+  },
+  "vol_expansion_5d": {
+   "role": "hypothesis",
+   "passed": false,
+   "checks": {
+    "early": false,
+    "development": true,
+    "validation": false,
+    "development_stress": true,
+    "development_top_coin_le_50": true
+   },
+   "windows": {
+    "early": {
+     "bars": 730,
+     "return": 0.19090940566470999,
+     "return_gross": 0.3331148438613103,
+     "cost": 0.1422054381966002,
+     "sharpe": 0.11674141570329957,
+     "t": 0.1650972933782417,
+     "max_drawdown": -0.939831352236048,
+     "compounded": -0.37955205960671656,
+     "turnover_per_bar": 0.35418540024059825,
+     "breakeven_fee": 0.001288369604194932,
+     "gross_sharpe": 0.20373378842460765,
+     "gross_t": 0.2881230867037308,
+     "top_coin_share": 0.24089583850073715,
+     "top_coin": "ETC/USDT:USDT",
+     "stress_return": 0.0745595016856736
+    },
+    "development": {
+     "bars": 856,
+     "return": 1.6843984006623116,
+     "return_gross": 1.9400798694051924,
+     "cost": 0.2556814687428807,
+     "sharpe": 0.8491447213932233,
+     "t": 1.3003856379927472,
+     "max_drawdown": -1.0651529541250762,
+     "compounded": 1.3915817924872913,
+     "turnover_per_bar": 0.54307873564758,
+     "breakeven_fee": 0.004173333067191898,
+     "gross_sharpe": 0.9777951349816736,
+     "gross_t": 1.4974017012590422,
+     "top_coin_share": 0.09819658238497173,
+     "top_coin": "SUI/USDT:USDT",
+     "stress_return": 1.4752044716908639
+    },
+    "validation": {
+     "bars": 285,
+     "return": -0.5991622083049535,
+     "return_gross": -0.5091043832670776,
+     "cost": 0.09005782503787577,
+     "sharpe": -0.9798615920946459,
+     "t": -0.8658461548369143,
+     "max_drawdown": -1.0766496636991874,
+     "compounded": -0.5693929620730642,
+     "turnover_per_bar": 0.5745315791890001,
+     "breakeven_fee": -0.0031091957936928804,
+     "gross_sharpe": -0.832057344811316,
+     "gross_t": -0.7352402200688595,
+     "top_coin_share": 0.12059763227795081,
+     "top_coin": "WLD/USDT:USDT",
+     "stress_return": -0.6728458833359428
+    }
+   }
+  },
+  "xs_momentum_24h_maker": {
+   "role": "diagnostic",
+   "passed": false,
+   "checks": {
+    "early": false,
+    "development": false,
+    "validation": false,
+    "development_stress": false,
+    "development_top_coin_le_50": true
+   },
+   "windows": {
+    "early": {
+     "bars": 730,
+     "return": -0.18540149327271893,
+     "return_gross": 0.04471145315585248,
+     "cost": 0.23011294642857144,
+     "sharpe": -0.4696816909374448,
+     "t": -0.664230217322063,
+     "max_drawdown": -0.4774386597339519,
+     "compounded": -0.20080814547330605,
+     "turnover_per_bar": 0.8412345075016306,
+     "breakeven_fee": 7.280795714006357e-05,
+     "gross_sharpe": 0.1132512082552173,
+     "gross_t": 0.1601613946696681,
+     "top_coin_share": 0.227451675561542,
+     "top_coin": "LUNA/USDT:USDT",
+     "stress_return": -0.569389737320338
+    },
+    "development": {
+     "bars": 856,
+     "return": -0.7913268835779501,
+     "return_gross": -0.2970108121493787,
+     "cost": 0.4943160714285715,
+     "sharpe": -1.1998164791086852,
+     "t": -1.837406602610732,
+     "max_drawdown": -0.8572328647056877,
+     "compounded": -0.5869285860916158,
+     "turnover_per_bar": 1.539886515353805,
+     "breakeven_fee": -0.00022532520700613968,
+     "gross_sharpe": -0.45028355728758646,
+     "gross_t": -0.6895671093148182,
+     "top_coin_share": 0.06862845719960631,
+     "top_coin": "STX/USDT:USDT",
+     "stress_return": -1.615153669292236
+    },
+    "validation": {
+     "bars": 285,
+     "return": -0.3417709235337527,
+     "return_gross": -0.1790736021051813,
+     "cost": 0.1626973214285714,
+     "sharpe": -1.4606198308040659,
+     "t": -1.2906639819168348,
+     "max_drawdown": -0.4393571508307661,
+     "compounded": -0.3139156775753069,
+     "turnover_per_bar": 1.5224310776942356,
+     "breakeven_fee": -0.00041271387430612207,
+     "gross_sharpe": -0.7653298581933113,
+     "gross_t": -0.6762770581526709,
+     "top_coin_share": 0.12844021797965494,
+     "top_coin": "PIPPIN/USDT:USDT",
+     "stress_return": -0.6129664592480384
+    }
+   },
+   "adverse_selection": {
+    "long_filled": {
+     "n": 11273,
+     "mean": -0.0011719768014244454
+    },
+    "long_missed": {
+     "n": 63,
+     "mean": 0.06254889479522123
+    },
+    "short_filled": {
+     "n": 11233,
+     "mean": -0.0003326676076988276
+    },
+    "short_missed": {
+     "n": 103,
+     "mean": -0.054536315241876354
+    }
+   }
+  },
+  "xs_momentum_24h_voltarget": {
+   "role": "diagnostic",
+   "passed": false,
+   "checks": {
+    "early": false,
+    "development": false,
+    "validation": false,
+    "development_stress": false,
+    "development_top_coin_le_50": true
+   },
+   "windows": {
+    "early": {
+     "bars": 730,
+     "return": 0.04084971926286936,
+     "return_gross": 0.1922746618931488,
+     "cost": 0.15142494263027934,
+     "sharpe": 0.21809645682105697,
+     "t": 0.30843496714185686,
+     "max_drawdown": -0.16859151666487665,
+     "compounded": 0.032721463741681944,
+     "turnover_per_bar": 0.3771480513830121,
+     "breakeven_fee": 0.0006983728189313876,
+     "gross_sharpe": 1.0213038378377381,
+     "gross_t": 1.4443417387738215,
+     "top_coin_share": 0.13664423634290332,
+     "top_coin": "LUNA/USDT:USDT",
+     "stress_return": -0.0830434156164501
+    },
+    "development": {
+     "bars": 856,
+     "return": -0.19041386016317535,
+     "return_gross": 0.10374717217720367,
+     "cost": 0.294161032340379,
+     "sharpe": -0.7383651706802916,
+     "t": -1.130737128026122,
+     "max_drawdown": -0.23461698634436423,
+     "compounded": -0.18500294089915115,
+     "turnover_per_bar": 0.6248110287603631,
+     "breakeven_fee": 0.000193978598196636,
+     "gross_sharpe": 0.4018955671102408,
+     "gross_t": 0.6154654327776149,
+     "top_coin_share": 0.06695404975146399,
+     "top_coin": "1000PEPE/USDT:USDT",
+     "stress_return": -0.4310910684416673
+    },
+    "validation": {
+     "bars": 285,
+     "return": -0.13910379687387597,
+     "return_gross": -0.046727965615192844,
+     "cost": 0.09237583125868315,
+     "sharpe": -1.4982864385591026,
+     "t": -1.3239477515365126,
+     "max_drawdown": -0.1787228728042361,
+     "compounded": -0.13464630479427775,
+     "turnover_per_bar": 0.5893194976630504,
+     "breakeven_fee": -0.0002782154242962797,
+     "gross_sharpe": -0.5035190296253537,
+     "gross_t": -0.44493020157709784,
+     "top_coin_share": 0.1470614722560176,
+     "top_coin": "PIPPIN/USDT:USDT",
+     "stress_return": -0.21468402244916215
+    }
+   }
+  },
+  "xs_momentum_24h_ml": {
+   "role": "hypothesis",
+   "passed": false,
+   "checks": {
+    "early": true,
+    "development": false,
+    "validation": false,
+    "development_stress": false,
+    "development_top_coin_le_50": true
+   },
+   "windows": {
+    "early": {
+     "bars": 730,
+     "return": 0.7292781547964389,
+     "return_gross": 1.0528549405107244,
+     "cost": 0.3235767857142857,
+     "sharpe": 0.5905208558135376,
+     "t": 0.8351226031556719,
+     "max_drawdown": -0.7100807370579979,
+     "compounded": 0.4210226099824501,
+     "turnover_per_bar": 0.8059197651663403,
+     "breakeven_fee": 0.0017895913515631814,
+     "gross_sharpe": 0.8517197456151113,
+     "gross_t": 1.2045136155898528,
+     "top_coin_share": 0.12748534273749895,
+     "top_coin": "ATOM/USDT:USDT",
+     "stress_return": 0.46453351193929565
+    },
+    "development": {
+     "bars": 856,
+     "return": -1.1621757634698748,
+     "return_gross": -0.5074295729936844,
+     "cost": 0.6547461904761906,
+     "sharpe": -0.5826745762758839,
+     "t": -0.8923115595295461,
+     "max_drawdown": -2.1328359336859646,
+     "compounded": -0.8694520116368336,
+     "turnover_per_bar": 1.3907098353360035,
+     "breakeven_fee": -0.0004262510713404071,
+     "gross_sharpe": -0.2543445784678965,
+     "gross_t": -0.3895049084192675,
+     "top_coin_share": 0.08910647962471235,
+     "top_coin": "TRB/USDT:USDT",
+     "stress_return": -1.6978771920413038
+    },
+    "validation": {
+     "bars": 285,
+     "return": -0.29803356611071485,
+     "return_gross": -0.033659915317064054,
+     "cost": 0.2643736507936508,
+     "sharpe": -0.47178223495218724,
+     "t": -0.4168862595996726,
+     "max_drawdown": -0.9583289369919655,
+     "compounded": -0.42859014332433965,
+     "turnover_per_bar": 1.6865942634363686,
+     "breakeven_fee": -7.002571311024857e-05,
+     "gross_sharpe": -0.05330559616388236,
+     "gross_t": -0.04710302540905063,
+     "top_coin_share": 0.08535494034897037,
+     "top_coin": "DASH/USDT:USDT",
+     "stress_return": -0.5143392803964293
+    }
+   }
+  }
+ },
+ "oi_names": 61
+}

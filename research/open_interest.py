@@ -44,7 +44,14 @@ def main(argv: list[str] | None = None) -> int:
     end_ms = int(time.time() * 1000) // HOUR_MS * HOUR_MS
     args.out.mkdir(parents=True, exist_ok=True)
     for pair in args.pairs:
-        rows = fetch_pair(exchange, markets[pair]["id"], start_ms, end_ms)
+        if pair not in markets:
+            print(f"{pair} ERROR not in markets", flush=True)
+            continue
+        try:
+            rows = fetch_pair(exchange, markets[pair]["id"], start_ms, end_ms)
+        except Exception as error:
+            print(f"{pair} ERROR {error!r}", flush=True)
+            continue
         path = args.out / f"{pair.split('/')[0]}-1h.csv"
         with path.open("w", newline="", encoding="utf-8") as handle:
             writer = csv.writer(handle)
