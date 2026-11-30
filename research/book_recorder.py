@@ -38,6 +38,7 @@ def summarise(book: dict) -> dict:
             ask_buckets[k] += size * price
     return {
         "mid": mid,
+        "spread_bps": (asks[0][0] - bids[0][0]) / mid * 10_000,
         "bid_usd": [round(v) for v in bid_buckets], "ask_usd": [round(v) for v in ask_buckets],
         "bid_walls": sorted(bids, key=lambda x: -x[1])[:5], "ask_walls": sorted(asks, key=lambda x: -x[1])[:5],
         "range": [bids[-1][0], asks[-1][0]],

@@ -419,6 +419,53 @@ def test_paper_catchup_fills_missed_bars_without_repeating_the_last():
     assert len(caught) == 13
 
 
+def test_scheme_limit_fills_only_when_the_next_bar_reaches_the_close():
+    import numpy as np
+    import pandas as pd
+
+    from research.book_recorder import summarise
+    from research.schemes import book_returns, funding_ok, limit_filled, scheme_trades
+
+    assert limit_filled(1, 100.0, 99.0, 101.0)
+    assert not limit_filled(1, 100.0, 100.1, 102.0)
+    assert limit_filled(-1, 100.0, 99.0, 100.0)
+    assert not limit_filled(-1, 100.0, 98.0, 99.9)
+    assert funding_ok(1, -0.0001, "aligned")
+    assert funding_ok(1, 0.0, "aligned")
+    assert not funding_ok(1, 0.0001, "aligned")
+    assert not funding_ok(1, float("nan"), "aligned")
+    assert funding_ok(-1, 0.0001, "aligned")
+    assert not funding_ok(-1, -0.0001, "aligned")
+
+    dates = pd.date_range("2024-01-01", periods=6, freq="h", tz="UTC")
+    frame = pd.DataFrame({
+        "date": dates,
+        "open": [100.0, 101.0, 101.0, 101.0, 101.0, 101.0],
+        "high": [101.0, 102.0, 102.0, 102.0, 102.0, 102.0],
+        "low": [99.0, 100.5, 100.0, 100.0, 100.0, 100.0],
+        "close": [100.0, 101.0, 101.0, 101.0, 101.0, 101.0],
+    })
+    mask = np.array([True, False, False, False, False, False])
+    assert scheme_trades(frame, mask, 2, 1, pd.Series(dtype=float), "maker", "any").empty
+    taken = scheme_trades(frame, mask, 2, 1, pd.Series(dtype=float), "taker", "any")
+    assert len(taken) == 1
+    assert taken["net"].iloc[0] == pytest.approx(-0.0011)
+
+    touched = frame.copy()
+    touched.loc[1, "low"] = 100.0
+    filled = scheme_trades(touched, mask, 2, 1, pd.Series(dtype=float), "maker", "any")
+    assert len(filled) == 1
+    assert filled["net"].iloc[0] == pytest.approx(101.0 / 100.0 - 1 - 0.00075)
+
+    rows = [
+        {"ts": 0, "s": "BTC", "mid": 100.0, "bid": 3.0, "ask": 1.0},
+        {"ts": 300_000, "s": "BTC", "mid": 101.0, "bid": 1.0, "ask": 1.0},
+    ]
+    assert book_returns(rows, 300_000) == pytest.approx([0.01])
+    book = {"b": [["99", "1"], ["98", "1"]], "a": [["101", "1"], ["102", "1"]]}
+    assert summarise(book)["spread_bps"] == pytest.approx(200.0)
+
+
 def test_imbalance_uses_only_a_confirmed_pivot_and_an_open_gap():
     import pandas as pd
 
