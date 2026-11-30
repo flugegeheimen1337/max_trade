@@ -1,0 +1,488 @@
+source,board,window,rank,name,trader_id,roi,pnl,max_drawdown,win_rate,sharpe,equity_or_aum,copiers,copier_pnl,note
+bybit,recommend_composite,30D,1,NIX TRIX,vN35x9dxLsYp4+ueLW11cg==,0.9743,,0.0,0.6139,,,17,,roi and drawdown are E4/10000 fractions; min_investment_usdt=100; level=COPY_TRADE_LEADER_LEVEL_BRONZE_TRADER; vol_e4=0; sharpe_raw=99990000
+bybit,recommend_composite,30D,2,C R Y P T O   H U B,2okAoFwZiiPOrCkGVLKb8w==,0.4085,,0.0,0.9084,,,3,,roi and drawdown are E4/10000 fractions; min_investment_usdt=100; level=COPY_TRADE_LEADER_LEVEL_BRONZE_TRADER; vol_e4=0; sharpe_raw=99990000
+bybit,recommend_composite,30D,3,CRYPTO  CHAIN,72KCbw7N3S/fdCPVCYW9tQ==,0.2603,,0.0,0.9918,,,1,,roi and drawdown are E4/10000 fractions; min_investment_usdt=100; level=COPY_TRADE_LEADER_LEVEL_CADET_TRADER; vol_e4=1; sharpe_raw=99990000
+bybit,recommend_composite,30D,4,X TEAM,IKGhQE492cQWm5lLvwVoCw==,0.257,,0.0,1.0,,,0,,roi and drawdown are E4/10000 fractions; min_investment_usdt=100; level=COPY_TRADE_LEADER_LEVEL_CADET_TRADER; vol_e4=0; sharpe_raw=99990000
+bybit,recommend_composite,30D,5,X SHARK,YN+/HGGJ3a/klfQzxSL7HQ==,0.2571,,0.0,1.0,,,0,,roi and drawdown are E4/10000 fractions; min_investment_usdt=100; level=COPY_TRADE_LEADER_LEVEL_CADET_TRADER; vol_e4=0; sharpe_raw=99990000
+bybit,recommend_composite,30D,6,GachiGo,bAbtwHN5S969xIctJ4nomQ==,0.4208,,0.0055,0.8342,4.0326,,4,,roi and drawdown are E4/10000 fractions; min_investment_usdt=100; level=COPY_TRADE_LEADER_LEVEL_CADET_TRADER; vol_e4=191; sharpe_raw=40326
+bybit,recommend_composite,30D,7,Vanilla Trades,mBr+O+Is5be24TM3wL5dIA==,1.3862,,0.1801,0.8559,2.0529,,1,,roi and drawdown are E4/10000 fractions; min_investment_usdt=500; level=COPY_TRADE_LEADER_LEVEL_CADET_TRADER; vol_e4=1233; sharpe_raw=20529
+bybit,recommend_composite,30D,8,Salahuddin2004-1,R34pLmFq9EhJz8e1PIAi+Q==,1.5499,,0.1249,0.974,3.1553,,10,,roi and drawdown are E4/10000 fractions; min_investment_usdt=100; level=COPY_TRADE_LEADER_LEVEL_CADET_TRADER; vol_e4=897; sharpe_raw=31553
+bybit,recommend_composite,30D,9,P O K E M O N,pkT2loN9uaqP4duNo39TyQ==,0.3743,,0.0,1.0,,,5,,roi and drawdown are E4/10000 fractions; min_investment_usdt=100; level=COPY_TRADE_LEADER_LEVEL_BRONZE_TRADER; vol_e4=0; sharpe_raw=99990000
+bybit,recommend_composite,30D,10,Nara_Trade_AI,050hOaHDoUOB94TxcB8J4g==,1.7339,,0.0853,0.595,2.6019,,1,,roi and drawdown are E4/10000 fractions; min_investment_usdt=100; level=COPY_TRADE_LEADER_LEVEL_CADET_TRADER; vol_e4=1217; sharpe_raw=26019
+bybit,recommend_composite,30D,11,Urbancr,8ReC1dqZ6Jal2wouCQUAaA==,0.3855,,0.0,0.995,10.4293,,142,,roi and drawdown are E4/10000 fractions; min_investment_usdt=100; level=COPY_TRADE_LEADER_LEVEL_BRONZE_TRADER; vol_e4=67; sharpe_raw=104293
+bybit,recommend_composite,30D,12,BTC1981,0UtX/Ba1m54Ite122p9oAA==,0.4879,,0.0032,0.9362,1.9515,,0,,roi and drawdown are E4/10000 fractions; min_investment_usdt=300; level=COPY_TRADE_LEADER_LEVEL_CADET_TRADER; vol_e4=456; sharpe_raw=19515
+bybit,recommend_composite,30D,13,hH5VxN+88?EvuzU,GRBR57ltC6qM4s4PbboGdw==,0.4191,,0.0,0.8519,1.7726,,1,,roi and drawdown are E4/10000 fractions; min_investment_usdt=100; level=COPY_TRADE_LEADER_LEVEL_CADET_TRADER; vol_e4=432; sharpe_raw=17726
+bybit,recommend_composite,30D,14,Mirai Capital,L3FDjJFod8n8BgCQXKKJUw==,1.0834,,0.0456,0.9302,2.278,,2,,roi and drawdown are E4/10000 fractions; min_investment_usdt=100; level=COPY_TRADE_LEADER_LEVEL_CADET_TRADER; vol_e4=868; sharpe_raw=22780
+bybit,recommend_composite,30D,15,MusaAz,VTpuk2iPeZJFp3Pk9/qdLw==,0.9798,,0.0986,0.9835,4.1754,,16,,roi and drawdown are E4/10000 fractions; min_investment_usdt=100; level=COPY_TRADE_LEADER_LEVEL_BRONZE_TRADER; vol_e4=428; sharpe_raw=41754
+bybit,copy_roi,90D,1,AXIØN SIGNALS — TØURNAMENT,NLskUBgcmDDUmGM5jDikOA==,68.4523,,0.8788,0.9897,9.32,,5,-40090.73,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=0.01
+bybit,copy_roi,90D,2,CryptoFinix,P3E/jm9sa2Xbb1dn4bIMvw==,14.5714,,0.9743,0.7179,2.77,,1,-1557.07,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=0.48
+bybit,copy_roi,90D,3,Golden Sword,YDXxLfGq+jxi+DKAJ/ReGQ==,7.3561,,0.5984,0.8633,2.89,,5,-552.63,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=1.19
+bybit,copy_roi,90D,4,Kyzen,ffeKkZUWVxzLxkGIK1u2sA==,6.3252,,0.5742,0.7789,1.28,,0,-189.09,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=0.44
+bybit,copy_roi,90D,5,CRYPTO_JADA,7TOrCm8FYcCn5xMvOaZ6Pg==,6.3247,,0.0749,0.7709,3.62,,4,542.64,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=1.62
+bybit,copy_roi,90D,6,Axion Signals ,vugI0Ot2oNWAv76Kh+OZqA==,6.1472,,0.0023,0.7917,1.16,,0,0,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=2.23
+bybit,copy_roi,90D,7,CryptoTweet,yHMfswZxdrzg6/DiLcZQgQ==,5.9876,,0.9998,0.4098,2.83,,7,35.16,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=0.4
+bybit,copy_roi,90D,8,Crypto007,LoBhIFYWpFQAPwAPlZ99Sw==,5.6623,,0.4461,0.0397,2.23,,5,-374.82,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=321.36
+bybit,copy_roi,90D,9,Tis8,5viDlcXgf33MpN3ILlF5Uw==,5.5248,,0.8789,0.6667,0.43,,0,0,roi raw as published; drawdown and win_rate are 0-1 fractions
+bybit,copy_roi,90D,10,VillainTrader,8zlw37BfTR/iJKovbY71lw==,5.5246,,0.9349,0.5236,0.4,,6,-4020.86,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=1.54
+bybit,copy_roi,90D,11,Ccddem,vLLhvtWjfaPA1lx6x/7+ZQ==,5.28,,0,1,,,0,0,roi raw as published; drawdown and win_rate are 0-1 fractions
+bybit,copy_roi,90D,12,Colahoho,RWbt0rbiwXgc/c1fHhVw6g==,5.1439,,0.541,0.6207,1.83,,3,1.48,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=3.49
+bybit,copy_roi,90D,13,KriptoNaut,G9JhFyEhLt9ii5v89V+ccQ==,3.9384,,0.3942,0.4489,3.36,,0,-210.93,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=1.5
+bybit,copy_roi,90D,14,Mackintoch,DIdwmSxtt7CUKeIAeQ3yGw==,3.9358,,0.4554,0.6923,2.19,,0,-4200.15,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=1.67
+bybit,copy_roi,90D,15,Stellar Signal,18Hwcs99fb3ayefTrTX/wg==,3.9162,,0.7369,0.8561,1.13,,7,-3491.96,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=0.24
+bybit,copy_roi,90D,16,Crypto Evgesha,LqnE7wToyebuxX1yMKGriQ==,3.8132,,0.3394,0.9111,2.93,,19,791.36,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=1.83
+bybit,copy_roi,90D,17,Faker丿,pLpgzETexPD3lKqVLIM0ig==,3.7289,,0.4925,0.6471,0.88,,1,-22.17,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=2.12
+bybit,copy_roi,90D,18,PhantomSignals 7000X,fgJDO2QKY9VuyOxuneizFQ==,3.6201,,0.821,0.7244,0.59,,0,-705.97,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=0.44
+bybit,copy_roi,90D,19,Salahuddin2004-1,R34pLmFq9EhJz8e1PIAi+Q==,3.6083,,0.3326,0.9802,1.6,,10,97.45,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=27.71
+bybit,copy_roi,90D,20,prixmo,vKazfuJcaiWmDPWY/7e7Dg==,3.3337,,0,0.8,1.2,,0,0,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=1
+bybit,copy_sharpe,90D,1,YUBIN247,rQswtsLLCPg4qYoLLk8cXg==,0.2155,,0,1,,,3,0,roi raw as published; drawdown 0 and sharpe omitted on this sort
+bybit,copy_sharpe,90D,2,Titan Capital - top 1 % trader,0yME0Paay0XTBBcvX3Q2hA==,0.0579,,0,0.8462,,,0,0,roi raw as published; drawdown 0 and sharpe omitted on this sort;profit_loss_ratio=5.33
+bybit,copy_sharpe,90D,3,1M2% G TWT-BY232 A2 MDD27 M1.4,qTcLFV1IL5GP/yO7dQM9/g==,0.0134,,0,1,,,0,0,roi raw as published; drawdown 0 and sharpe omitted on this sort
+bybit,copy_sharpe,90D,4,Matvey T,2X35DFis/KQyreTEFI954A==,0.0004,,0,1,,,0,0,roi raw as published; drawdown 0 and sharpe omitted on this sort
+bybit,copy_sharpe,90D,5,JustProfit,+1ECDKcEa47P7Gzgc0dzyA==,0.079,,0,0.75,,,2,-13.89,roi raw as published; drawdown 0 and sharpe omitted on this sort;profit_loss_ratio=0.86
+bybit,copy_sharpe,90D,6,slichkomlegko,EkFQoXsiT0TZMkARVpQOmQ==,0.0061,,0,0.6,,,0,0,roi raw as published; drawdown 0 and sharpe omitted on this sort;profit_loss_ratio=1
+bybit,copy_sharpe,90D,7,Terminatorx0,fCvF3F+JF/PE/iOwdTzdig==,0.0081,,0,1,,,7,0,roi raw as published; drawdown 0 and sharpe omitted on this sort
+bybit,copy_sharpe,90D,8,CryptoSense_ru,5Psjy4bvzvb9X/0MOmChlw==,0.0001,,0,1,,,0,0,roi raw as published; drawdown 0 and sharpe omitted on this sort
+bybit,copy_sharpe,90D,9,전략가,OK1N/oSHWe4WyDip95HXdw==,0.017,,0,1,,,0,0,roi raw as published; drawdown 0 and sharpe omitted on this sort
+bybit,copy_sharpe,90D,10,sendangbarokah,r2yhRSFsekb5uyYiEAbBtg==,0.041,,0,1,,,0,0,roi raw as published; drawdown 0 and sharpe omitted on this sort
+bybit,copy_sharpe,90D,11,Westland,MmS7FhJiq+INL+cG5Zt5Ng==,0.0043,,0,1,,,2,429.24,roi raw as published; drawdown 0 and sharpe omitted on this sort
+bybit,copy_sharpe,90D,12,aiquant.tools,2o4ClQ+pDqF7JQ2bNfBZAA==,0.6673,,0,1,,,0,0,roi raw as published; drawdown 0 and sharpe omitted on this sort
+bybit,copy_sharpe,90D,13,tranvanthaoxaus,8+Z335iLQSa4wXOBxszoBQ==,0.034,,0,1,,,0,0,roi raw as published; drawdown 0 and sharpe omitted on this sort
+bybit,copy_sharpe,90D,14,CryptoKING2026,BfytziQqmw03O6T0rFJylw==,0.1255,,0,1,,,0,0,roi raw as published; drawdown 0 and sharpe omitted on this sort
+bybit,copy_sharpe,90D,15,Pober,ZDwuxviaX9jiWoKJE4TTLA==,0,,0,1,,,0,0,roi raw as published; drawdown 0 and sharpe omitted on this sort
+bybit,copy_sharpe,90D,16,1MOON,B4Rx31xVjfeks9GZx1Zt4Q==,0.0023,,0,1,,,0,0,roi raw as published; drawdown 0 and sharpe omitted on this sort
+bybit,copy_sharpe,90D,17,Jammes,Uvg02j0T7vd0Fpizvzkl+w==,0.0204,,0,1,,,0,0,roi raw as published; drawdown 0 and sharpe omitted on this sort
+bybit,copy_sharpe,90D,18,T-10000,7jjeBwK7Ub9DuUyMdScT6A==,0.0231,,0,1,,,0,0,roi raw as published; drawdown 0 and sharpe omitted on this sort
+bybit,copy_sharpe,90D,19,Cryptocurrency Traveler,OoWBasFCv/P4NBbXQhCQ+A==,0.0095,,0,0.35,,,0,0,roi raw as published; drawdown 0 and sharpe omitted on this sort;profit_loss_ratio=2.07
+bybit,copy_sharpe,90D,20,Avg. 85% trades winner,6oeXrOzclPIeNBa6I61OtA==,0.0016,,0,0.5,,,0,0,roi raw as published; drawdown 0 and sharpe omitted on this sort;profit_loss_ratio=1.12
+bybit,copy_copier_pnl,90D,1,Top_Trading,A9W33QD2guvzCFN6xx3azA==,0.844,,0.1244,0.9968,2.47,,331,105585.95,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=1
+bybit,copy_copier_pnl,90D,2,Papai,V61bxMC+BHTIXUbogJUzMA==,-0.8247,,0.9263,0.4932,-0.76,,5,89303.45,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=0.13
+bybit,copy_copier_pnl,90D,3,allIn2026,HTbQ4FIcKc88JaaLw/qJ6g==,0.1604,,0.1287,0.6957,0.46,,1,50997.74,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=1.34
+bybit,copy_copier_pnl,90D,4, TopROI. Sort of,t6LwDKVQUoOfpn1KBB/t5g==,0.2123,,0.2413,0.955,0.76,,169,29851.14,roi raw as published; drawdown and win_rate are 0-1 fractions
+bybit,copy_copier_pnl,90D,5,Whale rider,v4/CydvCMmVfBnRLmS9X1A==,0.0841,,0.1469,0.3396,0.49,,17,28745.31,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=2.93
+bybit,copy_copier_pnl,90D,6,Matroskin-Hamsters,xkjA/e1q4pRxnN/7cxBSSQ==,1.5234,,0.4448,1,2.14,,250,26018.26,roi raw as published; drawdown and win_rate are 0-1 fractions
+bybit,copy_copier_pnl,90D,7,Crypto_Edge_,5zMqyQnsVQvmzRWnDBi/wA==,0.7304,,0.1565,1,1.32,,105,23164.02,roi raw as published; drawdown and win_rate are 0-1 fractions
+bybit,copy_copier_pnl,90D,8,Bit Monkey,4PeZ4JI3nDbPCg2HvZFQHQ==,0.9403,,0.9999,0.9461,0.38,,38,23156.74,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=0.14
+bybit,copy_copier_pnl,90D,9,Boss Karbon,xPCVo6AK/LIoIw5ypyFmrg==,-0.0978,,0.9731,0.5122,-0.06,,21,20661.31,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=0.98
+bybit,copy_copier_pnl,90D,10,teampro_JVN2026,Zix6ZJqgXLtT7S++yJ5YBA==,-0.4037,,0.4904,0.4231,-1.34,,97,18197.58,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=0.63
+bybit,copy_copier_pnl,90D,11,CTMASTERCOPY | Controlled Risk,Gsc9Um9XUQ6ilT4BY+Fa8w==,-0.1428,,0.2416,0.9476,-0.63,,119,11239.74,roi raw as published; drawdown and win_rate are 0-1 fractions
+bybit,copy_copier_pnl,90D,12,DEVI ALGO TRADING,YKjKaiqQPy7Cd7+o5dXbXQ==,0.0846,,0.0348,1,0.91,,34,10629.24,roi raw as published; drawdown and win_rate are 0-1 fractions
+bybit,copy_copier_pnl,90D,13,Xellen,l6dhnf4NC2utos6BIQmDng==,0.1121,,0.3944,0.2,0.16,,28,9748.1,roi raw as published; drawdown and win_rate are 0-1 fractions
+bybit,copy_copier_pnl,90D,14,OAYDIN,Lm402Lmdpzv49tuRL2mXDA==,0.1598,,0.3196,0.5052,0.35,,4,8975.17,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=1.51
+bybit,copy_copier_pnl,90D,15,nik357,0q5CpVOgG0AIZZrGE8RQuw==,0.2958,,0.2024,0.6667,1.08,,7,6594.13,roi raw as published; drawdown and win_rate are 0-1 fractions
+bybit,copy_copier_pnl,90D,16,Quantamental_Zero,mJBvm2tLY5hONEMZdY8oHw==,0.2847,,0.2345,1,0.06,,0,5896.24,roi raw as published; drawdown and win_rate are 0-1 fractions
+bybit,copy_copier_pnl,90D,17,BTC星辰,ah+S62Hpljr2pgJVfCJY5w==,0.3878,,0.1658,0.75,1.29,,16,5621.82,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=0.83
+bybit,copy_copier_pnl,90D,18,GoldenLiner,WagvEh7HLztFRHUDZ+Ra8A==,-0.2833,,0.5677,0.8105,-0.35,,1,4922.36,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=0.97
+bybit,copy_copier_pnl,90D,19,Alpha Tech,VUqJJ7wnNcHbxHpcmJlDqQ==,0.0067,,0.171,0.6599,0.02,,78,4901.34,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=1.03
+bybit,copy_copier_pnl,90D,20,HProAgro,PuufcSMfA3X/czjV3AvOCw==,0.061,,0.0553,0.9283,0.32,,184,4838.66,roi raw as published; drawdown and win_rate are 0-1 fractions;profit_loss_ratio=1
+bybit,derivatives_leaderboard_pnl,30D,1,log****@****,kJzgVN3aPkYE1yW7,,5563528.76,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=18530;winning_days=17;exchange_rank=1
+bybit,derivatives_leaderboard_pnl,30D,2,jam****@****,MmjqV4wNpPBDbzo2,,5336853.29,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=1531;winning_days=15;exchange_rank=2
+bybit,derivatives_leaderboard_pnl,30D,3,ANA***,MmjqV4JmnqlBKbzo,,3164499.46,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=4174;winning_days=11;exchange_rank=3
+bybit,derivatives_leaderboard_pnl,30D,4,G*****,yZO5KgkpQXQKlM9m,,2898279.7,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=190;winning_days=11;exchange_rank=4
+bybit,derivatives_leaderboard_pnl,30D,5,mmc****@****,AaBbDRoYpagVnWjZ,,2178378.63,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=4705;winning_days=12;exchange_rank=5
+bybit,derivatives_leaderboard_pnl,30D,6,sco****@****,bEp9KE285yJWDk8M,,1681109.16,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=309;winning_days=22;exchange_rank=6
+bybit,derivatives_leaderboard_pnl,30D,7,kvm****@****,y2PO1bJL7YZb1bEa,,1652898.15,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=603;winning_days=15;exchange_rank=7
+bybit,derivatives_leaderboard_pnl,30D,8,ser****@****,qlQdDxd0plwAD9Ye,,1508577,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=24;winning_days=2;exchange_rank=8
+bybit,derivatives_leaderboard_pnl,30D,9,sco****@****,2YGmVrdq84RJKLlR,,1499227.02,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=49;winning_days=1;exchange_rank=9
+bybit,derivatives_leaderboard_pnl,30D,10,t*****,YnoRVPM2nNLj1LOE,,1418189.12,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=18176;winning_days=11;exchange_rank=10
+bybit,derivatives_leaderboard_pnl,30D,11,dub****@****,a4d5D6wJ4vW3V963,,1395445.9,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=91;winning_days=14;exchange_rank=11
+bybit,derivatives_leaderboard_pnl,30D,12,tri****@****,OAkg8VGqNNgKRZP7,,1331190.39,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=27;winning_days=1;exchange_rank=12
+bybit,derivatives_leaderboard_pnl,30D,13,jin****@****,qY5jWKnXNG8Vn74k,,1321871.69,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=63277;winning_days=18;exchange_rank=13
+bybit,derivatives_leaderboard_pnl,30D,14,lum***,eYn31qwkv39DXg79,,1171489.73,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=326;winning_days=6;exchange_rank=14
+bybit,derivatives_leaderboard_pnl,30D,15,l*****,Ev4BKlLw3kbeKNGZ,,1166358.66,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=122;winning_days=6;exchange_rank=15
+bybit,derivatives_leaderboard_pnl,30D,16,Jih***,ayZO5KgaXR8VlM9m,,1094589.68,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=1212;winning_days=4;exchange_rank=16
+bybit,derivatives_leaderboard_pnl,30D,17,p*****,ZkyLJKOOM4BKAqeb,,1082109.79,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=54;winning_days=2;exchange_rank=17
+bybit,derivatives_leaderboard_pnl,30D,18,sae****@****,Ev4BKlgy7nq1NGZn,,1065844.38,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=180;winning_days=16;exchange_rank=18
+bybit,derivatives_leaderboard_pnl,30D,19,jty****@****,jenOK3Gxj8xEKWdr,,1022758.82,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=14;winning_days=1;exchange_rank=19
+bybit,derivatives_leaderboard_pnl,30D,20,SUB***,Mq63DLO7OgEaKJ75,,963119.34,,,,,,,names masked by Bybit; positions not shared;sharing=False;trades=3096;winning_days=6;exchange_rank=20
+binance,copy_pnl,90D,1,熬鹰资本,5075281354358777856,1.6278346051,1193767.70380045,0.4883372,0.626667,2.65349266,7830922.12365838,1000,6963408.83177916,roi and drawdown are fractions;badge=LEGEND
+binance,copy_pnl,90D,2,鎏渊,5108371059752839168,2.0119069428,995343.58070342,0.86053892,0.357143,1.90566122,1884780.44884144,600,628654.4263005,roi and drawdown are fractions;badge=MASTER
+binance,copy_pnl,90D,3,Bran Brandon,5126298543040831233,4.1035422257,751744.26651003,0.28916958,0.727273,4.07948917,1122196.13002835,700,1486756.55977573,roi and drawdown are fractions
+binance,copy_pnl,90D,4,云沚,5323669014384329216,1.1725304664,584263.95171425,0.14365929,0.543478,,689321.78724131,200,-7332.66187022,roi and drawdown are fractions
+binance,copy_pnl,90D,5,Btc星辰,4751838302089254401,0.4002152537,455438.75367099,0.36387982,0.842105,1.38418852,4336541.61601246,400,342935.35478605,roi and drawdown are fractions
+binance,copy_pnl,90D,6,一亏三千里-装逼资本,4925133974869249281,0.3921890481,273987.22449333,0.43159892,0.744681,1.37247614,1037116.53577106,424,-120315.97220611,roi and drawdown are fractions
+binance,copy_pnl,90D,7,心如铁石,5123530990147349249,2.3540038427,254565.91614494,0.38239603,0.625,4.10175146,435825.82476494,777,39963.17075774,roi and drawdown are fractions;badge=CHAMPION
+binance,copy_pnl,90D,8,电鱼哥实盘,5194021166069388545,0.4774560393,222997.8187183,0.37164477,0.4,0.8521215,237620.89227932,199,-52447.67299279,roi and drawdown are fractions
+binance,copy_pnl,90D,9,Sky株式会社,4532994172262753536,0.4914719378,178469.59248061,0.20857272,0.46875,2.17988677,1565946.56421749,564,77094.14095511,roi and drawdown are fractions;badge=CHAMPION
+binance,copy_pnl,90D,10,一年赚10倍,5193788577179792640,1.4972483616,158648.70379186,0.41161978,0.609375,1.54903913,942429.28992996,238,-244051.21763843,roi and drawdown are fractions;badge=EXPERT
+binance,copy_pnl,90D,11,HN资本,5204958714990408448,0.7703005994,152670.87264316,0.40381171,0.363636,1.89882514,131681.45450243,124,-2417.68756383,roi and drawdown are fractions
+binance,copy_pnl,90D,12,踢倒丹炉Jason007,5133452281665177088,0.1234497069,151891.16247851,0.14204798,0.448718,1.24163315,1448941.70520701,50,32557.36327611,roi and drawdown are fractions
+binance,copy_pnl,90D,13,老李摸摸鱼,5059730724338913537,1.5604991184,122783.31442107,0.31711524,0.666667,1.81195202,233974.52092118,50,15711.65064664,roi and drawdown are fractions
+binance,copy_pnl,90D,14,Utopia Strategy,5191019069362573825,3.8759564887,107765.43244422,0.15893219,0.716981,4.60909947,92648.5787945,17,99.78605614,roi and drawdown are fractions
+binance,copy_pnl,90D,15,Lee Jae-ho,4553378712623087105,0.1938150031,105330.42633881,0.81329772,0.681818,-0.11790466,611145.18757538,178,2557.75275973,roi and drawdown are fractions
+binance,copy_pnl,90D,16,金木爱交易,5305355976370339073,4.9417056217,97351.60074937,0.33504445,0.8,,247367.89524034,800,51392.87746035,roi and drawdown are fractions;badge=EXPERT
+binance,copy_pnl,90D,17,赏你一个甜蜜蜜,5141621486582775041,18.4348092856,92469.12145009,0.42967925,0.919192,3.66511482,251113.51460216,324,13477.6699739,roi and drawdown are fractions;badge=EXPERT
+binance,copy_pnl,90D,18,万里追风,4471406909032852992,2.8282206135,91437.959143,0.44741992,0.532258,1.12986412,92363.35234333,14,4733.40419976,roi and drawdown are fractions
+binance,copy_pnl,90D,19,黑马Dark horse,5266015094793976832,0.2862102993,89213.83734589,0.36132934,0.48,1.06114305,38923.04572773,9,-733.72349281,roi and drawdown are fractions
+binance,copy_pnl,90D,20,小小的躺赢,4286775714676474369,0.7486142446,82834.58295243,0.077370969,0.333333,1.58820188,202735.94244058,51,787.5900127,roi and drawdown are fractions
+binance,smart_money_pnl,90D,1,drbobo54,5276129099495407873,0.622434,8326424.182563,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=PRIVATE_POSITION;subscribers=24495;assets=12683274.896022"
+binance,smart_money_pnl,90D,2,十老板,4555302113195667723,0.195902,4076400.93292,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=PRIVATE_POSITION;subscribers=17626;assets=24884805.8454302"
+binance,smart_money_pnl,90D,3,电鱼哥实盘,5193051957037235200,1.163847,2215920.243851,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=PRIVATE_POSITION;subscribers=11011;assets=3632544.2276436"
+binance,smart_money_pnl,90D,4,虹猫少侠k,5190014831261514753,0.263181,2055955.986035,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=PRIVATE_POSITION;subscribers=26084;assets=1953528.8218237"
+binance,smart_money_pnl,90D,5,枯木可逢春,5109102813979408384,0.841604,1991519.914022,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=PRIVATE_POSITION;subscribers=1393;assets=817669.7142805"
+binance,smart_money_pnl,90D,6,请填写昵称,5296057141699636737,4.185642,1603544.230923,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=NO_POSITION;subscribers=7448;assets=0"
+binance,smart_money_pnl,90D,7,-M- Trb,5325510649568651008,25.718484,1339879.193198,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=PRIVATE_POSITION;subscribers=0;assets=0"
+binance,smart_money_pnl,90D,8,headisbig,5262237463579478785,0.90985,1320661.224622,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=NO_POSITION;subscribers=5900;assets=0"
+binance,smart_money_pnl,90D,9,knightxx,5076852884617134848,10.519789,1231548.05557,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=IN_POSITION;subscribers=0;assets=1157252.1745659"
+binance,smart_money_pnl,90D,10,ShangusCapital,4653587280651442944,0.186935,1076179.36764,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=PRIVATE_POSITION;subscribers=130955;assets=4324737.5235011"
+binance,smart_money_pnl,90D,11,Z Market Lab - 资金费率套利,5284218613085827584,0.190716,982169.217805,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=IN_POSITION;subscribers=2081;assets=3131336.1329895"
+binance,smart_money_pnl,90D,12,枫柏林,5220510052579163904,0.155809,849234.780941,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=IN_POSITION;subscribers=6784;assets=3175399.0092277"
+binance,smart_money_pnl,90D,13,发烧好了呢,5271501447655674625,19.303719,844233.243549,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=IN_POSITION;subscribers=6919;assets=430274.1021819"
+binance,smart_money_pnl,90D,14,Btc_kking,4876808468324062720,7.684784,768837.317357,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=IN_POSITION;subscribers=3734;assets=13391.9739605"
+binance,smart_money_pnl,90D,15,威尼斯商人,4912819658337144320,1.934403,760358.673104,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=IN_POSITION;subscribers=2701;assets=177185.8491022"
+binance,smart_money_pnl,90D,16,wjlbn,4555301957083672894,0.956346,714375.500758,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=NO_POSITION;subscribers=2376;assets=0"
+binance,smart_money_pnl,90D,17,李非与,4773001920045366017,8.323653,713459.116026,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=PRIVATE_POSITION;subscribers=5908;assets=178625.7928693"
+binance,smart_money_pnl,90D,18,User-79139,4936522826423009536,4.835855,694359.330274,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=IN_POSITION;subscribers=10461;assets=95462.0165159"
+binance,smart_money_pnl,90D,19,ACMIO LongShort Universe100,4955029275045319425,0.726243,567379.142422,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=IN_POSITION;subscribers=0;assets=962123.6691343"
+binance,smart_money_pnl,90D,20,0x_iroh,4604577706294771456,1.011401,552176.046427,,,,,,,"leaderboard, not a copy slot; positions often hidden;positions=IN_POSITION;subscribers=9176;assets=75303.8887759"
+bitget,copy_pnl,90D,1,Paomobu,1484718217273831424,7.2369,325051.44,1,0,,404056.71,1,-51.15,roi raw; max_drawdown looks like a 0-1 fraction;kind=portfolio
+bitget,copy_pnl,90D,2,QIUAQ,1487421647958179840,-0.2503,131473.96,0.9775,0.4285,,5411.59,0,-1299.66,roi raw; max_drawdown looks like a 0-1 fraction;kind=portfolio
+bitget,copy_pnl,90D,3,Kasper,1498903118092988416,0.4753,127151.94,0,0,,53466.87,50,2.88,roi raw; max_drawdown looks like a 0-1 fraction;kind=portfolio
+bitget,copy_pnl,90D,4,无寂,beb04a778bb53c51a59c,17.4148,127143.99,1.5303,0.6586,,193676.03,208,16885.03,roi raw; max_drawdown looks like a 0-1 fraction;kind=classic
+bitget,copy_pnl,90D,5,Rich!!!,1507854416368660480,0.685,99270.12,1,1,,4535.61,111,46799.27,roi raw; max_drawdown looks like a 0-1 fraction;kind=portfolio
+bitget,copy_pnl,90D,6,小小的躺赢,bcb4467089bb3157a695,0.7106,83485.08,0.1199,1,,277.16,11,5.47,roi raw; max_drawdown looks like a 0-1 fraction;kind=classic
+bitget,copy_pnl,90D,7,13哥,b0bd4b7f87b63957a39d,1.8941,75155.5,0.503,0.95,,54370,99,1988.88,roi raw; max_drawdown looks like a 0-1 fraction;kind=classic
+bitget,copy_pnl,90D,8,Love-Short,bdb34d728eb33f54ac93,-0.3094,70860.12,3.1852,0.9,,28228.51,192,34806.67,roi raw; max_drawdown looks like a 0-1 fraction;kind=classic
+bitget,copy_pnl,90D,9,DONGJA,1484354684036083712,-1.9823,35482.06,1,0.4934,,37858.18,0,278.81,roi raw; max_drawdown looks like a 0-1 fraction;kind=portfolio
+bitget,copy_pnl,90D,10,CASH-FLOW,1506253288587526144,198.7756,32935.24,0.0323,0.8333,,29841.14,77,3660.11,roi raw; max_drawdown looks like a 0-1 fraction;kind=portfolio
+bitget,copy_pnl,90D,11,Tradease-Lucas,bfb7477187b73155a395,0.4791,31354.54,0.4426,0.4166,,2735.89,54,424.42,roi raw; max_drawdown looks like a 0-1 fraction;kind=classic
+bitget,copy_pnl,90D,12,BUMM,1425610316443942912,-0.5537,28497.74,0.7902,0.9705,,16689.57,3,804.46,roi raw; max_drawdown looks like a 0-1 fraction;kind=portfolio
+bitget,copy_pnl,90D,13,GoldWind,1496109986451771392,167.6946,26376.35,0.4479,0.9545,,32520.17,99,1710.83,roi raw; max_drawdown looks like a 0-1 fraction;kind=portfolio
+bitget,copy_pnl,90D,14,Nine-Club,b9b04a7586b43853a69d,0.1429,25969.99,0.1203,1,,38868.02,231,1519680.35,roi raw; max_drawdown looks like a 0-1 fraction;kind=classic
+bitget,copy_pnl,90D,15,归隐者,1484689387054198784,4.8203,15259.15,0.4603,0.619,,1482.39,4,-310.71,roi raw; max_drawdown looks like a 0-1 fraction;kind=portfolio
+bitget,copy_pnl,90D,16,财神爷a,beb14f7f87b43a55ad94,0.6609,13084.48,0.428,0.8543,,0,0,-0.77,roi raw; max_drawdown looks like a 0-1 fraction;kind=classic
+bitget,copy_pnl,90D,17,mear100000000,bab2497f89ba3c5ead9d,1.4551,12780.97,0.4628,0.5853,,675.58,7,430.4,roi raw; max_drawdown looks like a 0-1 fraction;kind=classic
+bitget,copy_pnl,90D,18,sirni,beb34f778eb73b53ad92,0.0988,12532.08,0.0728,0.3783,,11673.97,9,908.59,roi raw; max_drawdown looks like a 0-1 fraction;kind=classic
+bitget,copy_pnl,90D,19,IMpossible,bcb74d748bb03c56a294,-0.3835,12196.41,2.8304,1,,0,4,0,roi raw; max_drawdown looks like a 0-1 fraction;kind=classic
+bitget,copy_pnl,90D,20,HAKOC,b0b049738eb43956a096,-0.7897,10619.47,1.0648,0.5358,,0,2,0,roi raw; max_drawdown looks like a 0-1 fraction;kind=classic
+gate,copy_pnl,30D,1,Unparalleled Whale,6128,1.7776,88953.99,0.2808,0,6.13,0.09,3,0,Gate publishes 7D and 30D only; roi raw;trades=0;days_active=825
+gate,copy_pnl,30D,2,little lie win,3175,0.3538,71614.87,0.0709,0,6.71,3632.56,112,1.74,Gate publishes 7D and 30D only; roi raw;trades=0;days_active=1218
+gate,copy_pnl,30D,3,TheNat,21525,6.3412,52987.55,0.1782,0.9333,9.33,104627.91,34,8473.49,Gate publishes 7D and 30D only; roi raw;trades=15;days_active=372
+gate,copy_pnl,30D,4,This is translate content: 离魂youshi,35091,1.4923,47421.3,0.6294,0.715,5.22,518.59,15,-4160.64,Gate publishes 7D and 30D only; roi raw;trades=186;days_active=40
+gate,copy_pnl,30D,5,BTC Flying Hero,21098,0.1741,30138.97,0.0991,0.6739,6.62,14087.75,58,5526.44,Gate publishes 7D and 30D only; roi raw;trades=46;days_active=382
+gate,copy_pnl,30D,6,Jing someone,35935,0.2271,27118.62,0.0714,0.9523,8.02,31226.89,6,6548.1,Gate publishes 7D and 30D only; roi raw;trades=21;days_active=12
+gate,copy_pnl,30D,7,Hearts2Hearts,16340,0.2934,26691.12,0.2622,0.6037,4.4,0,0,5.63,Gate publishes 7D and 30D only; roi raw;trades=53;days_active=467
+gate,copy_pnl,30D,8,Peach Blossom Coin,2768,1.3122,24079.59,0.2654,0,5.96,520,26,-0.42,Gate publishes 7D and 30D only; roi raw;trades=0;days_active=1298
+gate,copy_pnl,30D,9,Brother Hua gg,28049,0.2496,22872.87,0.0209,0.5749,6.22,1028.1,2,24.68,Gate publishes 7D and 30D only; roi raw;trades=80;days_active=220
+gate,copy_pnl,30D,10,Genius Trader Jie Ge,25231,0.0833,22729.4,0.4355,0.8722,2.01,14264.52,27,-6472.9,Gate publishes 7D and 30D only; roi raw;trades=227;days_active=287
+gate,copy_pnl,30D,11,AGOScoincheatkey,30045,0.5634,20552.15,0.0043,1,12.37,567020.16,52,54002.77,Gate publishes 7D and 30D only; roi raw;trades=327;days_active=180
+gate,copy_pnl,30D,12,GateUser-23d026ba,34688,0.8696,17915.42,0.1044,1,8.07,41926.55,74,3099.74,Gate publishes 7D and 30D only; roi raw;trades=61;days_active=55
+gate,copy_pnl,30D,13,Aerial Photography Brother,32477,0.1911,17758.06,0.4961,0.7142,2.73,41.12,2,-34.48,Gate publishes 7D and 30D only; roi raw;trades=42;days_active=120
+gate,copy_pnl,30D,14,Please call me Dogzhuang,5947,1.1497,17280.58,0.5236,0.7073,5.82,2127.28,6,-272.01,Gate publishes 7D and 30D only; roi raw;trades=41;days_active=839
+gate,copy_pnl,30D,15,straight to the sword,21513,0.4567,17210.77,0.0949,0,6.46,0,0,0,Gate publishes 7D and 30D only; roi raw;trades=0;days_active=372
+gate,copy_pnl,30D,16,Just the flowers bloom,28129,0.0247,14527.83,0.1251,0.8021,1.1,0,0,1.48,Gate publishes 7D and 30D only; roi raw;trades=369;days_active=218
+gate,copy_pnl,30D,17,Night Light 1,26064,0.2912,14043.94,0.5773,0.8225,10.31,0,0,0,Gate publishes 7D and 30D only; roi raw;trades=372;days_active=263
+gate,copy_pnl,30D,18,Lucky_Binance,29169,0.1886,12806.4,0.2047,1,2.67,0,0,0,Gate publishes 7D and 30D only; roi raw;trades=7;days_active=196
+gate,copy_pnl,30D,19,Rogue Zhang,6357,0.6588,12524.08,0.2406,0.5217,3.46,963.62,6,-524.61,Gate publishes 7D and 30D only; roi raw;trades=69;days_active=804
+gate,copy_pnl,30D,20,Jpka,5970,1.6245,11600.86,0.5264,0.8333,4.67,174.1,8,-1.88,Gate publishes 7D and 30D only; roi raw;trades=6;days_active=838
+bingx,copy_pnl,90D,1,ma***e@gmail.com,1581952733612990466_1584400999121633286,0.9517,286792.61988287733,0.5615846135802587,0.3246753246753247,2.41,0,0,0,roi and drawdown are fractions;trading_days=173;reported_equity=275486.08
+bingx,copy_pnl,90D,2,hi***4@gmail.com,1521227074786598920_1553315495564193792,1.1091,227760.45972911472,0.43009015726137334,0.5365853658536586,3.3,268.5,7,-1623.61,roi and drawdown are fractions;trading_days=341;reported_equity=230809.32
+bingx,copy_pnl,90D,3,gt***2@gmail.com,1528301581889822722_1602875353350225924,0.4072,119377.34116661816,0.2545965010302897,0.5131578947368421,1.79,1874.93,7,0,roi and drawdown are fractions;trading_days=288;reported_equity=202713.47
+bingx,copy_pnl,90D,4,To defeat the dragon,1451011583218409479_1560125755553722373,0.8146,63802.819270104825,0.3971769110631601,0.9381258941344778,3.08,230,3,0,roi and drawdown are fractions;trading_days=526;reported_equity=137853.85
+bingx,copy_pnl,90D,5,*******528,1323394658519408641_1537281555959361544,3.5707,47806.74513288849,0.4982009657385538,0.6448598130841121,4.77,1373.66,14,1075.13,roi and drawdown are fractions;trading_days=879;reported_equity=11378.79
+bingx,copy_pnl,90D,6,1s***n@gmail.com,1476793447094607878_1568510996793475073,0.7487,42064.08125524699,0.3242488487112809,0.68,2.34,2305.39,33,-731.88,roi and drawdown are fractions;trading_days=453;reported_equity=97338.52
+bingx,copy_pnl,90D,7,Link Street,1482579682639667204_1557325504358821895,4.2641,36126.18174237669,1,0.8026315789473686,3.9,16463.13,248,0,roi and drawdown are fractions;trading_days=447;reported_equity=19377.15
+bingx,copy_pnl,90D,8,Valex Signals,1998800000069200_1576864981728313351,0.8541,35591.0908280276,0.47015048481024924,0.9523809523809522,2.38,220855.58,44,86225.49,roi and drawdown are fractions;trading_days=186;reported_equity=538.73
+bingx,copy_pnl,90D,9,PositionTrade,1278236851573686279_1297735902431977480,0.9661,23987.148845600703,0.4561574487926644,0.6666666666666666,2.98,48.59,2,-3.09,roi and drawdown are fractions;trading_days=325;reported_equity=35659.65
+bingx,copy_pnl,90D,10,fi***e@outlook.com,1411523514394779652_1632143547589558363,0.6233,22797.22771743966,0.024654574862567648,0.5,-0.37,0,0,0,roi and drawdown are fractions;trading_days=606;reported_equity=39963.45
+mexc,copy_pnl,90D,1,Mexctrader-dh3qyH,15554562,0.3942,1215725.345453848,,0.5306,,22982.4515,60,-5259.485320549286,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,2,Mexctrader-FvHyQn,51639717,0.2344,232439.60512185784,,0.4543,,407.4156,3,-11.122721518845928,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,3,Mexctrader-e2Hh9v,23711280,4.7244,154269.8563781,,0.8068,,3910.2883,30,-147.055882776076,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,4,WaveRiders,14728647,0.4102,135904.56034976558,,0.5137,,0,0,0,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,5,Mexctrader-do4jwT,25216017,0.02,108606.46843,,0.7905,,240,4,-59.94980464547,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,6,Mexctrader-Ici15T,05232730,1.3644,83073.43493792882,,0.7098,,35,1,-960.1978353561,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,7,Mexctrader-eJQyzI,28494443,1.2758,77337.1204,,0.9333,,1154.4624,13,622.67435027496,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,8,Mexctrader-wB5DBR,82623572,0.0653,65254.61330802238,,0.2514,,64.1414,1,0,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,9,Dr.FIL,74785697,0.1277,63600.140759959984,,0.3142,,11647.5324,131,-10.30833201176,roi is a fraction;reported_equity=0;profit_share=0.15
+mexc,copy_pnl,90D,10,39*****7,39186197,0.5671,60698.51,,0.7241,,796.2839,6,84.4317469153,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,11,Mỗi tháng 2ku,81443616,0.3495,58579.85944060274,,0.5549,,164.8531,2,28.3423499813,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,12,ぽこにゃん,99280999,0.0094,52519.0375333,,0.8892,,815.1511,6,6.25865032687,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,13,Mexctrader-jEzGyr,10127134,0.0081,52219.644261717476,,0.7377,,0,0,8.8356638308,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,14,Mexctrader-Bp1EC7,38925938,0.0417,51980.15477,,0.9056,,0,0,36.198740474,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,15,CryptoBro,72615929,3.6967,48093.88882364312,,0.65,,3495.4084,9,-771.585371166097,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,16,Mexctrader-FJC83H,77842355,0.6294,47349.60032000009,,0.7323,,0,0,-7.1086397362,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,17,Mexctrader-wZm5V7,52543521,4.6282,46205.853721735664,,1,,104.9371,1,-5.92447367275,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,18,08*****4,08234464,0.1877,46146.484280000004,,0.5767,,0,0,-10.351391592,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,19,Mexctrader-MQJXvW,71252962,0.0195,45174.55445999993,,0.6494,,30,1,0,roi is a fraction;reported_equity=0;profit_share=0.1
+mexc,copy_pnl,90D,20,Mexctrader-oyjyfi,43256467,0.0183,41418.22068897147,,0.4263,,36.0045,1,0,roi is a fraction;reported_equity=0;profit_share=0.1
+kucoin,copy_pnl,90D,1,abh***@gmail.com,1013816,37.99257114218624,37803.19641519,,,,202.43,9,0,"roi raw, often far above 1 on a small aum;days_active=123"
+kucoin,copy_pnl,90D,2,Full-time trader,1007443,1.1204293083996943,9266.56155494,,,,18679.2367040399,120,-3919.1872959601,"roi raw, often far above 1 on a small aum;days_active=304"
+kucoin,copy_pnl,90D,3,kha***@gmail.com,1014314,9.178391463548213,7802.7551903375,,,,221.98229337,6,12.25529337,"roi raw, often far above 1 on a small aum;days_active=123"
+kucoin,copy_pnl,90D,4,cryptarmacy,1014092,6.202178905837334,6202.1838934784,,,,0,0,0,"roi raw, often far above 1 on a small aum;days_active=123"
+kucoin,copy_pnl,90D,5,hud***@gmail.com,1010572,5.330027793467272,5110.7386819,,,,1242.63000002,21,2e-08,"roi raw, often far above 1 on a small aum;days_active=156"
+kucoin,copy_pnl,90D,6,eth***@gmail.com,1020560,5.01641391613,5016.41391613,,,,200,2,0,"roi raw, often far above 1 on a small aum;days_active=8"
+kucoin,copy_pnl,90D,7,adnanf ,1014407,3.7024116076396103,3747.678846949,,,,30,1,0,"roi raw, often far above 1 on a small aum;days_active=123"
+kucoin,copy_pnl,90D,8,Malqal,1020528,3.2233108982382426,3222.999399664,,,,549.3503985108,9,-168.0396014892,"roi raw, often far above 1 on a small aum;days_active=9"
+kucoin,copy_pnl,90D,9,kis***@gmail.com,1020525,2.9476183943768,2947.6183943768,,,,51.570134118,1,-2.929865882,"roi raw, often far above 1 on a small aum;days_active=9"
+kucoin,copy_pnl,90D,10,fk2***@gmail.com,1020611,2.7683379025275,2768.3379025275,,,,0,0,0,"roi raw, often far above 1 on a small aum;days_active=6"
+kucoin,copy_pnl,90D,11,Saimsav,1011151,2.5056131368732935,2754.64510159,,,,0,0,0,"roi raw, often far above 1 on a small aum;days_active=155"
+kucoin,copy_pnl,90D,12,luk***@gmail.com,1010180,2.023488657228461,2029.58052696,,,,0,0,0,"roi raw, often far above 1 on a small aum;days_active=156"
+kucoin,copy_pnl,90D,13,men***@gmail.com,1011757,1.5168115391543542,2007.525243698,,,,0,0,0,"roi raw, often far above 1 on a small aum;days_active=154"
+kucoin,copy_pnl,90D,14,lai***@gmail.com,1003346,0.7258621582441614,1729.830989394,,,,636.521866168,11,-1300.763133832,"roi raw, often far above 1 on a small aum;days_active=552"
+kucoin,copy_pnl,90D,15,Farqana777,1013535,1.6149276844170697,1715.1570944437,,,,0,0,0,"roi raw, often far above 1 on a small aum;days_active=123"
+kucoin,copy_pnl,90D,16,Noumi Kud,1008692,3.277910663549138,1519.2625536577,,,,4148.8029816937,37,1882.6199816937,"roi raw, often far above 1 on a small aum;days_active=195"
+kucoin,copy_pnl,90D,17,ExperimentsDoNotFollow,1020621,1.37266913338,1372.66913338,,,,0,0,0,"roi raw, often far above 1 on a small aum;days_active=6"
+kucoin,copy_pnl,90D,18,213-****330,1015911,1.2046693411542129,1204.699074322,,,,300,1,0,"roi raw, often far above 1 on a small aum;days_active=121"
+kucoin,copy_pnl,90D,19,KingRob,1015356,1.2534857782255535,1110.9779261,,,,0,0,0,"roi raw, often far above 1 on a small aum;days_active=122"
+kucoin,copy_pnl,90D,20,nis***@gmail.com,1017383,1.08397208707747,1083.972090722,,,,0,0,0,"roi raw, often far above 1 on a small aum;days_active=120"
+htx,copy_pnl,90D,1,搞到钱就开心,NTA3NzY0MzA,0.8052,16103.43,0.9278,0.5294,,6013.89,496,141.69,roi and drawdown are fractions
+htx,copy_pnl,90D,2,勇闯币圈,NTcyNDAwMTc,0.4691,11972.86,1,0.8404,,3877.88,147,470.44,roi and drawdown are fractions
+htx,copy_pnl,90D,3,20000U来玩复利,NTUyMDUyOTE,0.7481,9593.49,0.5353,1,,27495.87,223,1457.67,roi and drawdown are fractions
+htx,copy_pnl,90D,4,旺财空神,NDE0ODg0Mjc,1.1265,1855.03,0.8067,1,,3613.39,6,41.78,roi and drawdown are fractions
+htx,copy_pnl,90D,5,奔奔来了,NTk2NTI2NzI,0.0871,1771.42,1,0.6429,,23092.88,1,628.58,roi and drawdown are fractions
+htx,copy_pnl,90D,6,hud****@gmail.com,NTg5NjY0OTc,0.1562,1563.77,0.3423,1,,11602.37,0,0,roi and drawdown are fractions
+htx,copy_pnl,90D,7,做大做强,NDg1MTQ0OTc,1.4024,1121.93,0.6008,0.925,,1314.89,6,240.43,roi and drawdown are fractions
+htx,copy_pnl,90D,8,交易之师,NTk3MjMwMzg,0.5524,1104.8,0.6532,0.8177,,10487.33,40,926.55,roi and drawdown are fractions
+htx,copy_pnl,90D,9,范小勤,NTU5Nzk2ODU,0.4982,794.72,0.9757,1,,2403.84,2,0,roi and drawdown are fractions
+htx,copy_pnl,90D,10,Killabuggy.verse,MjkyNjUxNzQ,1.2453,568.24,0.2587,1,,3052.78,5,280.22,roi and drawdown are fractions
+htx,copy_pnl,90D,11,werert,NDc1MTk3NjM,0.9754,558.57,1,0.5385,,67.95,0,0,roi and drawdown are fractions
+htx,copy_pnl,90D,12,vdf****@163.com,NDgwODc5NzM,3.3827,524.33,0.843,0.5714,,186.83,1,27.19,roi and drawdown are fractions
+htx,copy_pnl,90D,13,igf****@163.com,NDgwODgxMDI,1.7643,494.51,1,0.4615,,69.51,0,0,roi and drawdown are fractions
+htx,copy_pnl,90D,14,hgt****@163.com,NDc2Mzg3OTg,2.012,493.91,1,0.6818,,219.29,0,0,roi and drawdown are fractions
+htx,copy_pnl,90D,15,男儿当自强,NTQ5MTEyOTg,4.4329,443.29,0.0856,0.5333,,1539.47,13,68.38,roi and drawdown are fractions
+htx,copy_pnl,90D,16,牛熊通吃,NTk3ODMxODk,0.0822,410.96,0.591,1,,2777.07,4,4.75,roi and drawdown are fractions
+htx,copy_pnl,90D,17,奥特曼2026,NDI0ODc0ODk,0.0979,348.93,1,0.7,,24.94,0,0,roi and drawdown are fractions
+htx,copy_pnl,90D,18,鹤壁炒家,NTc0OTAzMDg,0.4334,329.15,1,0.5,,206.32,0,0,roi and drawdown are fractions
+htx,copy_pnl,90D,19,只止损不止盈,NDMwNTU1MDM,1.2877,321.03,1,0.25,,249.59,0,0,roi and drawdown are fractions
+htx,copy_pnl,90D,20,二八守约,NDA3Mzg1OTk,0.1283,268.33,1,0.9868,,2361.06,0,0,roi and drawdown are fractions
+blofin,copy_pnl,90D,1,Bot Trade AI,27375139615,3.3435283687501496,2989.240209796834,0.6597306489178508,0.6597,2.5337,382,0,,roi raw
+blofin,copy_pnl,90D,2,Twinsofcrypto,18870023123,0.2755027239112976,2235.3877764076824,0.39348465603502286,0.6808,0,8,5,,roi raw
+blofin,copy_pnl,90D,3,JNVCK CRYPTO,9112323534,0.5568935816654412,1517.4075933412296,0.5314083815499231,0.6972,0,4892,4,,roi raw
+blofin,copy_pnl,90D,4,Serhiy_Storm,1461871893,0.2126631343739223,1477.5964632887956,0.4855812790454335,0.5545,0,8285,3,,roi raw
+blofin,copy_pnl,90D,5,Andriy_Apollo,1461851353,0.18592406504316908,1301.4684553021834,0.24238917679674649,0.7309,4.6886,9155,6,,roi raw
+blofin,copy_pnl,90D,6,Aptt,27374665006,2.2832681283301577,1269.0203979253506,0.001855071826736628,0.8437,0,0,1,,roi raw
+blofin,copy_pnl,90D,7,Taras_Tiger,1461812579,0.1233289444125354,863.8963808113879,0.7015628338029445,0.5741,0,5862,0,,roi raw
+blofin,copy_pnl,90D,8,Salahuddin2004,59138707578,3.316096448372761,823.030018295857,0.347648510052732,0.9287,26.959,13416,26,,roi raw
+blofin,copy_pnl,90D,9,Sanchez,2171879585,0.038420384531484816,768.4076906296964,0.05956865622710895,0.3181,8.4715,21971,0,,roi raw
+blofin,copy_pnl,90D,10,Andrew ziz,58572266235,2.4351218849361613,670.0237866401848,0.22499470278122932,0.8295,12.527,4503,8,,roi raw
+blofin,copy_pnl,90D,11,CT-AI,28086019928,0.49864198336587956,638.9528386980212,0.40269198324104694,1,24.1975,1945,0,,roi raw
+blofin,copy_pnl,90D,12,As Carre,24661955885,0.005534266320335963,485.22648752012583,0.019211668890331265,0.5333,0,360530,27,,roi raw
+blofin,copy_pnl,90D,13,Zulkifl,22766707078,2.379184081797045,475.836816372357,0.007170675117319133,0.9655,32.6553,884,2,,roi raw
+blofin,copy_pnl,90D,14,Dmytro_Dragon,1461833592,0.05652522781327929,395.676594692955,0.29732897200862934,0.6005,3.601,8563,13,,roi raw
+blofin,copy_pnl,90D,15,ZordXBT,51722467730,0.3594569459718935,375.89829667637235,0.14386306961950543,0.4545,11.2608,2383,2,,roi raw
+blofin,copy_pnl,90D,16,lee88 trade,27374913988,0.762442276295673,279.93195490112123,5.9856040418774e-05,0.9512,0.9297,588,8,,roi raw
+blofin,copy_pnl,90D,17,WeatheredWarrior,60413080259,0.9304592752406727,215.8456762511346,0.46158444086666717,0.6896,13.5092,385,0,,roi raw
+blofin,copy_pnl,90D,18,V0004,55961139413,0.8816508250913058,174.15954363160012,0.5276108406556278,1,27.1588,0,0,,roi raw
+blofin,copy_pnl,90D,19,Blofin_cdPJ7JHStC,60333008575,0.666725244,161.63030035800008,0,1,10.1627,144,0,,roi raw
+blofin,copy_pnl,90D,20,JDWEALTHVENTURES,56959764738,0.28044234954739883,131.24701958818264,0.09215390169532284,0.9729,53.8252,0,0,,roi raw
+hyperliquid,vault_pnl,30D,1,Hyperliquidity Provider (HLP),0xdfc24b077bc1425ad1dea75bcb6f8158e10df303,,2170311.032936,,,,152737368.651661,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=0.12603671297530147
+hyperliquid,vault_pnl,30D,2,AILAB TEST ULTRA,0x780825f3f0ad6799e304fb843387934c1fa06e70,,653704.577313,,,,2715336.186986,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=3.6462822562794965
+hyperliquid,vault_pnl,30D,3,Bitcoin Moving Average Long/Short,0xb1505ad1a4c7755e0eb236aa2f4327bfc3474768,,519467.082397,,,,2398147.007082,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=3.167760379203138
+hyperliquid,vault_pnl,30D,4,+convexity,0x5661a070eb13c7c55ac3210b2447d4bea426cbf5,,179431.524588,,,,1466014.16914,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=1.6716216640802632
+hyperliquid,vault_pnl,30D,5,Orbit Value Strategies,0x115849ce84370f25cadcf0d348510d73837e1aa5,,134445.984872,,,,1453359.574717,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=1.119350699645954
+hyperliquid,vault_pnl,30D,6,alpha-032,0x7d97f7cb48ecc966d75a746b811ca93f1fd6e7ef,,79954.617377,,,,232276.969015,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=6.259645314231847
+hyperliquid,vault_pnl,30D,7,[ Systemic Strategies ] ♾️ HyperGrowth ♾️,0xd6e56265890b76413d1d527eb9b75e334c0c5b42,,60362.666865,,,,7303533.806629,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=0.10000481673053511
+hyperliquid,vault_pnl,30D,8,Elsewhere,0x8fc7c0442e582bca195978c5a4fdec2e7c5bb0f7,,51899.894119,,,,854434.635294,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=0.7760395874154351
+hyperliquid,vault_pnl,30D,9,Wonderland,0x9a88dd4eacc3aa561c4f50ec66bcede831bec813,,51135.2265,,,,161893.806078,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=4.581137937116206
+hyperliquid,vault_pnl,30D,10,Winwin,0xa7f152a5f79bb5483c079610203d8fc03fd77c8e,,49223.569779,,,,149460.2209,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=5.891922333120988
+hyperliquid,vault_pnl,30D,11,Cold Process,0xc3b1bf1f1e6fb8161ef4dc2f34e2c56f70b94b11,,37691.217855,,,,272599.820324,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=1.9254067731286582
+hyperliquid,vault_pnl,30D,12,Edge & Hedge,0x060d01aa996003b3731a992462d7f0ba68bf3b04,,21259.865387,,,,587390.74695,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=0.35447470542538295
+hyperliquid,vault_pnl,30D,13,Quantitative Market Neutral Strategy,0x14ecb3f4932522b8d508fa6e237e2746a4999feb,,19823.988804,,,,691605.369297,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=0.2089717799960928
+hyperliquid,vault_pnl,30D,14,Citadel,0xda51323fe9800c8365646ad5c7ade0dd17fdc167,,11388.06387,,,,686823.056329,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=0.17634607171101535
+hyperliquid,vault_pnl,30D,15,OIB,0xfb3b7e17100a63bbc86efba54a36a705fe4ba47b,,11152.829781,,,,157697.276116,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=0.9132652974515056
+hyperliquid,vault_pnl,30D,16,"FuturAI Labs - High Sharpe, Low Volatility ",0xb65dd7c56afbf3b272ab5fc49be44b47dca18003,,7643.821068,,,,604157.051153,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=0.1537700225071782
+hyperliquid,vault_pnl,30D,17,Crypto Trading Channel,0x51b62b4bf8df6f2795b3da30cb46aa47f9f230a8,,7136.181832,,,,228422.492789,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=0.3412831934599895
+hyperliquid,vault_pnl,30D,18,Delta Neutral | R Tech,0xf182de5226dc4fe2f134c9b375281a6f50309416,,6835.683172,,,,21217.100861,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=5.703366418480324
+hyperliquid,vault_pnl,30D,19,Goon Edging,0x2431edfcb662e6ff6deab113cc91878a0b53fb0f,,5788.574077,,,,168851.999011,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=0.3978610955500138
+hyperliquid,vault_pnl,30D,20,"FuturAI Labs - High Sharpe, Medium Volatility",0x53375ca9a649f337d83d0834fec0db97640a2a06,,5773.224414,,,,210356.818468,,,pnl is the vault's 30D pnl; first row is protocol vault HLP;apr=0.3386326908975596
+okx,lead_overview,board,1,dontbbb,8C756A028EDC2FE7,0.9375,70477.7609563489436141,,0.697,,78007.3715855838714914,46,,pnl_ratio is a fraction; lead_days=56; ever_copied=168
+okx,lead_overview,board,2,Army-JunJun,01B0F9478102163C,1.6007,86371.2581178123531084,,0.6667,,38404.5986943737039095,211,,pnl_ratio is a fraction; lead_days=19; ever_copied=423
+okx,lead_overview,board,3,hay***@naver.com,792427085649551867,1.1593,58823.2614716329866906,,0.7273,,15539.5377058623014085,60,,pnl_ratio is a fraction; lead_days=45; ever_copied=69
+okx,lead_overview,board,4,IS.K,811846999954962957,3.8356,168219.4687404400056568,,0.5111,,85326.8132827897725292,13,,pnl_ratio is a fraction; lead_days=216; ever_copied=57
+okx,lead_overview,board,5,0xleek.eth,B74FC756C8EE894B,0.3201,49521.5211971992318073,,0.5185,,58358.3474817275285886,9,,pnl_ratio is a fraction; lead_days=375; ever_copied=20
+okx,lead_overview,board,6,WZC-ZenTrader,890590855323813400,1.2968,112605.7183504165905225,,0.6667,,1149.3,4,,pnl_ratio is a fraction; lead_days=50; ever_copied=6
+okx,lead_overview,board,7,asdfggfdsa,3CE34D3FF6F990FC,0.5769,38481.8505715025984711,,0.64,,2444.6318463513592883,22,,pnl_ratio is a fraction; lead_days=25; ever_copied=75
+okx,lead_overview,board,8,mingdashi,847700947416724159,8.8092,348184.9919735896076461,,0.6377,,134205.160214690365292,74,,pnl_ratio is a fraction; lead_days=82; ever_copied=563
+okx,lead_overview,board,9,Enigm4,38649778D6442398,0.2642,134664.2581122448711252,,0.5135,,1810.0977205297726596,2,,pnl_ratio is a fraction; lead_days=147; ever_copied=7
+okx,lead_overview,board,10,has***@gmail.com,81BF1BF3D18DA13F,1.2508,111172.5119799999999999,,0.5556,,595.0098563419247739,8,,pnl_ratio is a fraction; lead_days=640; ever_copied=34
+okx,lead_overview,board,11,btctangying,C2B269D649346A25,0.6658,78886.0274225359570368,,0.5222,,3592.6019146241393526,31,,pnl_ratio is a fraction; lead_days=1188; ever_copied=242
+okx,lead_overview,board,12,Deshe130221,E1E1885A7FC500D3,0.7061,162194.5819513538942594,,0.5062,,37736.8989571191977348,133,,pnl_ratio is a fraction; lead_days=999; ever_copied=1809
+okx,lead_overview,board,13,Adored-PoW,D89A246530D24C6E,1.8137,110298.1939908072524538,,0.5889,,164719.1690514658004656,152,,pnl_ratio is a fraction; lead_days=764; ever_copied=409
+okx,lead_overview,board,14,Fafa7777-,C7120EF60EA09523,0.5546,78857.006010005770221,,0.6667,,231.8989085549133335,1,,pnl_ratio is a fraction; lead_days=25; ever_copied=6
+okx,lead_overview,board,15,0x66,3162D647E100FE1B,0.0876,32789.7310789868134747,,0.5778,,500,1,,pnl_ratio is a fraction; lead_days=1303; ever_copied=3
+okx,lead_overview,board,16,Quaint-SegWit-Laurel,D503A7FA37549816,0.123,20211.9458101344951213,,0.5,,104.0393424661667723,1,,pnl_ratio is a fraction; lead_days=211; ever_copied=8
+okx,lead_overview,board,17,Thaisky,B1CED679464945F4,0.236,76742.6933285744590065,,0.5111,,6223.3070368974657032,15,,pnl_ratio is a fraction; lead_days=328; ever_copied=70
+okx,lead_overview,board,18,Bland-PoB-Aeonium,A83A52C0C7F33A43,0.9415,54709.9944626617409174,,0.5222,,3023.8002200138431991,31,,pnl_ratio is a fraction; lead_days=390; ever_copied=151
+okx,lead_overview,board,19,NQRnianqingren,777901231196176970,0.5525,77912.4055973560511355,,0.5062,,0,0,,pnl_ratio is a fraction; lead_days=328; ever_copied=7
+okx,lead_overview,board,20,Complex-Bot-Cactus,F9EB111554B99DC4,1.5433,56849.4366059556474066,,0.5222,,55598.4836018944302867,64,,pnl_ratio is a fraction; lead_days=820; ever_copied=146
+okx,lead_overview,board,21,mhquant,744584888019747661,0.5859,33453.6337377267897401,,0.5556,,36890.3027069683000281,61,,pnl_ratio is a fraction; lead_days=165; ever_copied=281
+okx,lead_overview,board,22,PlymouthUltra,A8AF8AFFAB6051B3,0.0685,1091.7116944028505002,,0.7115,,149950.010877747661175,297,,pnl_ratio is a fraction; lead_days=1269; ever_copied=9596
+okx,lead_overview,board,23,s4150,757CC8A7D7FAC010,0.5649,101428.9790421063518072,,0.5444,,273.1014225343817679,4,,pnl_ratio is a fraction; lead_days=252; ever_copied=124
+okx,lead_overview,board,24,Xiaoyao Lee,94FC2CF4A047C10E,0.0968,20799.8161798679395926,,0.5161,,242691.567425211487659,511,,pnl_ratio is a fraction; lead_days=1405; ever_copied=12936
+okx,lead_overview,board,25,糖朝丽子,31742980DA233D54,0.108,118560.6970456445467651,,0.5,,0,0,,pnl_ratio is a fraction; lead_days=373; ever_copied=38
+okx,lead_overview,board,26,Blaring-Long-Cypress,26E1ADBB02FAACA1,0.136,15210.3510006513274564,,0.5833,,50,1,,pnl_ratio is a fraction; lead_days=12; ever_copied=4
+okx,lead_overview,board,27,展星理财,D2A8F38CFFF5F992,0.1241,44753.3747728013348942,,0.5444,,200.8533764873857876,2,,pnl_ratio is a fraction; lead_days=996; ever_copied=4
+okx,lead_overview,board,28,新手一枚--求带！,EDC2CA66E137873B,0.1356,30154.6316698809363078,,0.5714,,0,0,,pnl_ratio is a fraction; lead_days=69; ever_copied=1
+okx,lead_overview,board,29,FrontierQuantTrader,8F53B7AEDF041739,0.0879,11119.9427383938102356,,0.5667,,2852.0963881381543125,4,,pnl_ratio is a fraction; lead_days=396; ever_copied=129
+okx,lead_overview,board,30,NicolaL,2D545AFACC03C11E,0.0753,12054.9028368062972088,,0.5281,,0,0,,pnl_ratio is a fraction; lead_days=1137; ever_copied=0
+okx,lead_overview,board,31,Expert-Ethash-Camel,1173EC858F15E04F,0.0594,16670.0754301893461296,,0.5303,,157966.171901013744465,290,,pnl_ratio is a fraction; lead_days=1077; ever_copied=3589
+okx,lead_overview,board,32,huge77788,37D18BE54F98F099,0.4047,109062.5890630470621981,,0.561,,31207.2075268724490038,25,,pnl_ratio is a fraction; lead_days=217; ever_copied=116
+okx,lead_overview,board,33,Fixed-Explorer-Auto,CEB867A1A00B6682,5.1069,625680.6693483758773211,,0.4884,,89795.1855052289016476,214,,pnl_ratio is a fraction; lead_days=45; ever_copied=612
+okx,lead_overview,board,34,Exhausted-Gain-Agave,89CB0185A6F9BB72,3.6805,180178.5932483188034246,,0.4944,,24631.0261902898548945,24,,pnl_ratio is a fraction; lead_days=584; ever_copied=63
+okx,lead_overview,board,35,speculation emperor,FF48C5939FE6119F,0.2123,239394.4787706579021166,,0.4889,,29904.3460767934634816,17,,pnl_ratio is a fraction; lead_days=1164; ever_copied=2617
+okx,lead_overview,board,36,Professor Wang,0E59266AC1409761,0.8083,151079.9440936409916875,,0.5325,,1984.1558943912292636,16,,pnl_ratio is a fraction; lead_days=81; ever_copied=169
+okx,lead_overview,board,37,RuiJie,EF1CC6F40E834D1A,-0.0751,-108329.2154881123527882,,0.6111,,2595.1968586277745425,29,,pnl_ratio is a fraction; lead_days=718; ever_copied=336
+okx,lead_overview,board,38,人生没有如果 只有后果和结果,35E22983F436F55B,-0.2959,-179523.9671090568312702,,0.5333,,9652.9698845612704645,63,,pnl_ratio is a fraction; lead_days=676; ever_copied=1826
+okx,lead_overview,board,39,Muffled-Split-Shrew,0060F3754A39FA43,0.4913,24797.5,,0.6,,300.61,2,,pnl_ratio is a fraction; lead_days=6; ever_copied=4
+okx,lead_overview,board,40,Rational Yield,86432F983B99BA1C,0.4744,51018.9864105999911128,,0.4,,0,0,,pnl_ratio is a fraction; lead_days=301; ever_copied=17
+okx,lead_overview,board,41,TraderLin98,F61990B585217C24,0.0031,413.1897858109732023,,0.5455,,550,1,,pnl_ratio is a fraction; lead_days=308; ever_copied=2
+okx,lead_overview,board,42,Harvester,24BA42C49DC298DE,-0.0114,-5313.8589288497636499,,0.5,,3776.3775128473459378,26,,pnl_ratio is a fraction; lead_days=705; ever_copied=847
+okx,lead_overview,board,43,MultiTimeframe,E3654BF20F6C758D,-0.1454,-252620.9371190686828743,,0.5111,,3.8889142591792838,4,,pnl_ratio is a fraction; lead_days=1083; ever_copied=77
+okx,lead_overview,board,44,Renoshi,6A30B93C28DD247F,-0.0339,-45338.1304190321159618,,0.5889,,1160.3363445775919877,7,,pnl_ratio is a fraction; lead_days=836; ever_copied=269
+okx,lead_overview,board,45,To the Moon Merchant,9C2CB3B2306B28EA,-0.3053,-63723.6909674327226726,,0.5402,,736828.9609898014648331,640,,pnl_ratio is a fraction; lead_days=1185; ever_copied=10842
+okx,lead_overview,board,46,Herzi,7E27C9B14BB5D378,1.5909,315649.5369847530998971,,0.5444,,8932.5341128985184259,44,,pnl_ratio is a fraction; lead_days=1123; ever_copied=161
+okx,lead_overview,board,47,Trader KS,D442CF34E4AEEAF1,-0.5188,-370842.3488692829663863,,0.5111,,335465.881750191203171,228,,pnl_ratio is a fraction; lead_days=760; ever_copied=2305
+okx,lead_overview,board,48,BTV-Michael,8253D21C046EE47C,-0.0093,-3841.0071954079198697,,0.5333,,129599.9331710932277516,36,,pnl_ratio is a fraction; lead_days=288; ever_copied=276
+okx,lead_overview,board,49,dong ge@,C4C65A2C03F7A086,0.0275,19624.7847983474134948,,0.5349,,0,0,,pnl_ratio is a fraction; lead_days=583; ever_copied=0
+okx,lead_overview,board,50,traderV587,082EDAFDB8CB171F,0.0046,928.5922908580114365,,0.5745,,0,0,,pnl_ratio is a fraction; lead_days=706; ever_copied=1
+okx,lead_overview,board,51,ZCM5535,58D7D205FB591484,-0.125,-31491.8780742401690483,,0.6667,,350,3,,pnl_ratio is a fraction; lead_days=402; ever_copied=9
+okx,lead_overview,board,52,Bulky-FDV-Lettuce,37131D5541108735,-0.0014,-683.012505613471364,,0.5,,0,0,,pnl_ratio is a fraction; lead_days=530; ever_copied=4
+okx,lead_overview,board,53,Busy-Satoshi-Aralia,EA315ECC2A50F8B6,-0.0708,-16009.1818236679891074,,0.5211,,0,0,,pnl_ratio is a fraction; lead_days=643; ever_copied=1
+okx,lead_overview,board,54,186***7315,7D34F0975D241797,0.0193,3867.9474139942962594,,0.5849,,0,0,,pnl_ratio is a fraction; lead_days=395; ever_copied=2
+okx,lead_overview,board,55,Favorite-Swap-Aronia,9F09D843E575FA68,0.8197,203919.0658905354213211,,0.4821,,107531.3767822940831101,117,,pnl_ratio is a fraction; lead_days=61; ever_copied=575
+okx,lead_overview,board,56,HWAN100,D286B322B8A241B7,0.0443,14723.3869513607506682,,0.5333,,0,0,,pnl_ratio is a fraction; lead_days=622; ever_copied=157
+okx,lead_overview,board,57,760***@gmail.com,6DC8B73158E4ED70,0.0116,2534.4455659743464356,,0.551,,0,0,,pnl_ratio is a fraction; lead_days=768; ever_copied=0
+okx,lead_overview,board,58,孤舟创世纪,C9B1558F671ED132,-0.1544,-48935.841156,,0.5222,,10504.4982689672327675,91,,pnl_ratio is a fraction; lead_days=998; ever_copied=2990
+okx,lead_overview,board,59,Scary-Merge-Llama,760386676346038930,0.3417,70444.7139290314038598,,0.5517,,12846.0821114924540188,16,,pnl_ratio is a fraction; lead_days=99; ever_copied=273
+okx,lead_overview,board,60,Smart-Pizza-Dinosaur,1761D578C7A15813,-0.069,-34013.476226902395044,,0.5632,,0,0,,pnl_ratio is a fraction; lead_days=279; ever_copied=220
+okx,lead_overview,board,61,Strange-TWAMM-Badger,806C7124D5EBA579,-0.3453,-70428.5537885525699348,,0.5,,0,0,,pnl_ratio is a fraction; lead_days=587; ever_copied=0
+okx,lead_overview,board,62,rAYandzZ,0E311E2F90EA3CAF,0.045,8190.729009559765758,,0.5222,,0,0,,pnl_ratio is a fraction; lead_days=748; ever_copied=0
+okx,lead_overview,board,63,Ail.Wang,31F3288F9B90B496,-0.1031,-112764.9934864936939966,,0.5556,,82600.5253901693919664,15,,pnl_ratio is a fraction; lead_days=1049; ever_copied=372
+okx,lead_overview,board,64,亿难贫,952071415C9BAD06,-0.0557,-12812.8713676804567401,,0.5333,,346.28,2,,pnl_ratio is a fraction; lead_days=505; ever_copied=192
+okx,lead_overview,board,65,@guli-1688,811BB1C9681A4FF5,-0.4177,-1351638.7408322890242258,,0.5,,457.2600088102234185,5,,pnl_ratio is a fraction; lead_days=603; ever_copied=245
+okx,lead_overview,board,66,188***@163.com,295A1BF48E253EF8,-0.1009,-31539.5734587930138149,,0.5222,,0,0,,pnl_ratio is a fraction; lead_days=495; ever_copied=9
+okx,lead_overview,board,67,跑得快2,B70102CCBEBA2104,-0.1858,-463389.9378799728558809,,0.506,,0,0,,pnl_ratio is a fraction; lead_days=822; ever_copied=47
+okx,lead_overview,board,68,Kelcrypto,FE701D3CB0AC0E8F,0.8168,6565.4001177834484573,,0.5111,,5527.7032512565190876,37,,pnl_ratio is a fraction; lead_days=417; ever_copied=222
+okx,lead_overview,board,69,****4d9,869309567220652934,-0.3626,-138744.6670198614242315,,0.5,,0,0,,pnl_ratio is a fraction; lead_days=117; ever_copied=0
+okx,lead_overview,board,70,Andyvillajr,7EA979BCA6BD1007,-0.2974,-324111.3397937390931296,,0.5476,,0,0,,pnl_ratio is a fraction; lead_days=1003; ever_copied=6
+okx,lead_overview,board,71,Robin81,601D07DAAB0F0C95,-0.3119,-307695.8965617242140632,,0.5373,,550,2,,pnl_ratio is a fraction; lead_days=68; ever_copied=3
+okx,lead_overview,board,72,TT - QuantFundTrader,3171A24BFFB3B4FD,-0.0286,-9287.5426190884261287,,0.4889,,50362.9937199318401326,2,,pnl_ratio is a fraction; lead_days=882; ever_copied=12
+okx,lead_overview,board,73,稳稳赚钱,B31CCBB35ADBF9C0,-0.0996,-32962.9102000545048848,,0.4778,,9200.2493360002621595,7,,pnl_ratio is a fraction; lead_days=937; ever_copied=108
+okx,lead_overview,board,74,Key-JOMO-Yaupon,104E928646CCD8E9,-0.1568,-30836.8,,0.4889,,250.18,3,,pnl_ratio is a fraction; lead_days=886; ever_copied=185
+okx,lead_overview,board,75,VictoryCoin,3F6FA12F6D099FEA,-0.0041,-417.328604986439333,,0.5429,,52.8,1,,pnl_ratio is a fraction; lead_days=89; ever_copied=1
+okx,lead_overview,board,76,Master Dust.,4A8AB04BF304EBD8,-0.4174,-236216.2048279015700825,,0.5,,56652.1169733666135127,63,,pnl_ratio is a fraction; lead_days=470; ever_copied=1273
+okx,lead_overview,board,77,Shallow-Pair-Frog,35F888C7BB441B2B,0.1814,108538.7747111258162407,,0.4828,,642358.0005034981834404,490,,pnl_ratio is a fraction; lead_days=1109; ever_copied=4843
+okx,lead_overview,board,78,010pp,F1344E1B7AE2D41F,0.1792,44993.6777180973039641,,0.2857,,448.0192531458275198,4,,pnl_ratio is a fraction; lead_days=7; ever_copied=490
+okx,lead_overview,board,79,NOONOO TRADING,3DFF614AE5E0AE92,-0.8864,-18602.1351238992929808,,0.6,,107104.5038580780175425,48,,pnl_ratio is a fraction; lead_days=164; ever_copied=229
+okx,lead_overview,board,80,Thrus,9C65CB446B25F5CC,-0.383,-77484.3921212170009213,,0.5222,,0,0,,pnl_ratio is a fraction; lead_days=348; ever_copied=0
+okx,lead_overview,board,81,ylf168,C8BF5FF1FF478955,-0.0559,-10392.4947256905986988,,0.4483,,0,0,,pnl_ratio is a fraction; lead_days=994; ever_copied=0
+okx,lead_overview,board,82,RongbinAlpha,7E21239BFA805866,-0.0134,-15224.6800799160500362,,0.4333,,0,0,,pnl_ratio is a fraction; lead_days=1382; ever_copied=2
+okx,lead_overview,board,83,Mmmh,24D8CE79A97FD35D,-0.0959,-7087.576199328909587,,0.6267,,553587.3875411273565877,227,,pnl_ratio is a fraction; lead_days=1265; ever_copied=8548
+okx,lead_overview,board,84,Crazy Big Fist,5CE58253DFAAF5CF,0,-4.90644,,0,,0,0,,pnl_ratio is a fraction; lead_days=1390; ever_copied=2
+okx,lead_overview,board,85,Jackie77,F10D7F7A4A164AFB,-0.002,-710.4667263614906597,,0.5,,0,0,,pnl_ratio is a fraction; lead_days=1342; ever_copied=4
+okx,lead_overview,board,86,Kunpeng Plan,08E31CADCFDDCFB8,-0.0974,-693909.9097568339532908,,0.5222,,42529.32,36,,pnl_ratio is a fraction; lead_days=638; ever_copied=1134
+okx,lead_overview,board,87,ℳ𝒪ℋ𝒜ℳℳℰ𝒟♛,08085B8DF2236C80,-0.0015,-284.4789238336827937,,0.9091,,0,0,,pnl_ratio is a fraction; lead_days=720; ever_copied=2
+okx,lead_overview,board,88,kcat,0B839006AFCA7A52,-0.1236,-92115.157816245444384,,0.4831,,0,0,,pnl_ratio is a fraction; lead_days=750; ever_copied=12
+okx,lead_overview,board,89,BK-201,A06A1E6EFE75ECCD,-0.0168,-2771.1207562170774697,,0.4659,,0,0,,pnl_ratio is a fraction; lead_days=623; ever_copied=1
+okx,lead_overview,board,90,Seventy-six,D500A09517C4A154,-0.3445,-166137.5044775441474088,,0.4118,,0,0,,pnl_ratio is a fraction; lead_days=125; ever_copied=0
+okx,lead_overview,board,91,The Hunting King,247FE3434DA88B0D,-0.0019,-512.1544293902140967,,0.5208,,0,0,,pnl_ratio is a fraction; lead_days=383; ever_copied=12
+okx,lead_overview,board,92,speculationlab,2FFE9D537E04AE7B,-0.0221,-3821.0581349432210517,,0.3043,,0,0,,pnl_ratio is a fraction; lead_days=452; ever_copied=3
+okx,lead_overview,board,93,Brief-Swap-Gearshift,4CB5596A9CF90DEA,-0.0138,-25568.9069103034971934,,0.4556,,1107.8888080635951496,4,,pnl_ratio is a fraction; lead_days=115; ever_copied=51
+okx,lead_overview,board,94,Chasing_C,764043965032509720,-0.0354,-21034.6302488239186227,,0.4598,,0,0,,pnl_ratio is a fraction; lead_days=177; ever_copied=1
+okx,lead_overview,board,95,Mgodr,FA0A0D021E191B65,-0.0028,-863.010878465994602,,0.5,,0,0,,pnl_ratio is a fraction; lead_days=780; ever_copied=0
+okx,lead_overview,board,96,无名带单小能手,32A7494FB9C2AFA7,-0.0429,-8067.4189551157095982,,0.4906,,0,0,,pnl_ratio is a fraction; lead_days=714; ever_copied=0
+okx,lead_overview,board,97,tantanTrader,CCC4F5CE2C0C9FF9,-0.2109,-28991.5292499573699085,,0.4146,,0,0,,pnl_ratio is a fraction; lead_days=171; ever_copied=3
+okx,lead_overview,board,98,Alpha哥,5104082E16D70D9D,0.001,583.8824409213887461,,0.4405,,0,0,,pnl_ratio is a fraction; lead_days=465; ever_copied=1
+okx,lead_overview,board,99,zlmmmmm,E3680BE95285F87E,-0.0445,-25432.9490255335765375,,0.2414,,100,1,,pnl_ratio is a fraction; lead_days=892; ever_copied=22
+okx,lead_overview,board,100,mimidaidan,5E5ADB958B5FE902,-2.0E-4,-24.4329651948231432,,0.4556,,0,0,,pnl_ratio is a fraction; lead_days=289; ever_copied=43
+okx,lead_overview,board,101,slime198888,6A48C398F18CB31C,0.0255,9845.0283768188996531,,0.4894,,39517.1774547586055633,2,,pnl_ratio is a fraction; lead_days=695; ever_copied=89
+okx,lead_overview,board,102,Miss S,D5D1725ABE3958B0,-0.1359,-46778.6886,,0.4556,,0,0,,pnl_ratio is a fraction; lead_days=413; ever_copied=5
+okx,lead_overview,board,103,Fly-000,26E8167F37D30564,-0.5229,-154932.6203540890005651,,0.4889,,0,0,,pnl_ratio is a fraction; lead_days=680; ever_copied=33
+okx,lead_overview,board,104,15M_,822824429641453680,-0.5525,-1407083.2645354364414009,,0.5111,,0,0,,pnl_ratio is a fraction; lead_days=227; ever_copied=5
+okx,lead_overview,board,105,zhaoQJ,6F2CA760327CA528,0.0338,2770.9013836331756872,,0.3636,,0,0,,pnl_ratio is a fraction; lead_days=713; ever_copied=0
+okx,lead_overview,board,106,kaiwin,0DAEA9C4B40EFEBC,0.0048,5732.9411378481039345,,0.4667,,6640.5239874803767901,39,,pnl_ratio is a fraction; lead_days=698; ever_copied=1396
+okx,lead_overview,board,107,Mindless-Short-Panda,8DA0CE922AFACC77,-0.0476,-12526.2836071847922701,,0.4583,,0,0,,pnl_ratio is a fraction; lead_days=399; ever_copied=1
+okx,lead_overview,board,108,Algotoria,74F7C7A53CD18275,-0.0849,-53093.976016373782166,,0.3333,,20480.3912478849345916,4,,pnl_ratio is a fraction; lead_days=951; ever_copied=44
+okx,lead_overview,board,109,Dark-Wood-Dahlia,72AFDC179D66D034,-0.2172,-65166.7587993222149903,,0.4889,,356.26,2,,pnl_ratio is a fraction; lead_days=114; ever_copied=17
+okx,lead_overview,board,110,RealCryptoFox,A24E06C746B022B4,-0.0234,-6950.9186173389771886,,0.4691,,239850.4975269151570765,308,,pnl_ratio is a fraction; lead_days=895; ever_copied=27427
+okx,lead_overview,board,111,Algo Box,6F262ADB3B44266C,-0.044,-18685.0155539993616486,,0.3556,,0,0,,pnl_ratio is a fraction; lead_days=944; ever_copied=9
+okx,lead_overview,board,112,Scofield_2025,235BCD62102B61F3,-0.0513,-9125.8023917400214377,,0.4915,,0,0,,pnl_ratio is a fraction; lead_days=538; ever_copied=51
+okx,lead_overview,board,113,TradingNotes,FA400F0E91664A05,-0.0118,-5149.8690470324601152,,0.5294,,872.5712271700162959,8,,pnl_ratio is a fraction; lead_days=664; ever_copied=338
+okx,lead_overview,board,114,scottxia,285A1F51A357C8EC,-0.2555,-495913.2411052550328063,,0.4222,,8571.5319112582759,60,,pnl_ratio is a fraction; lead_days=1048; ever_copied=5051
+okx,lead_overview,board,115,Oval-dAPI-Pansy,0487DE6EF26EFE27,-0.1752,-543407.3321300000000002,,0.4778,,129759.1207396098034224,4,,pnl_ratio is a fraction; lead_days=414; ever_copied=39
+okx,lead_overview,board,116,bhgturbo,3C7CFC068A890A05,-0.3025,-373143.9239319171122224,,0.4598,,0,0,,pnl_ratio is a fraction; lead_days=663; ever_copied=7
+okx,lead_overview,board,117,Busy-DID-Wombat,11DF4BEED16379CB,-0.0211,-3558.2336552735374612,,0.4889,,0,0,,pnl_ratio is a fraction; lead_days=118; ever_copied=8
+okx,lead_overview,board,118,Leviathan Quant,80A2447E1FD16A12,-0.1592,-94481.2318007060972188,,0.2,,50,1,,pnl_ratio is a fraction; lead_days=369; ever_copied=19
+okx,lead_overview,board,119,Yawning-Curve-Cactus,517A2A0B4F4C76D6,-0.1696,-36001.2860894544979176,,0.4556,,795.6812912681557235,10,,pnl_ratio is a fraction; lead_days=817; ever_copied=332
+okx,lead_overview,board,120,Crypto Sniper Latam,874450338244505160,-0.8159,-149291.1388763834423183,,0.4884,,0,0,,pnl_ratio is a fraction; lead_days=47; ever_copied=23
+okx,lead_overview,board,121,Apexmirror,C4BA2287D1A9D8F4,-0.1371,-73558.7403802591194373,,0.3667,,0,0,,pnl_ratio is a fraction; lead_days=584; ever_copied=11
+okx,lead_overview,board,122,TT16888888,BE0DCCC5D9571E5A,0.0472,82230.3578895920703715,,0.4286,,0,0,,pnl_ratio is a fraction; lead_days=242; ever_copied=2
+okx,lead_overview,board,123,jimmy1985,9A07C62A15E47307,-0.1751,-33716.5941943063193221,,0.3529,,0,0,,pnl_ratio is a fraction; lead_days=554; ever_copied=0
+okx,lead_overview,board,124,mia***@yandex.ru,3EB985F124C18792,-0.0189,-7829.9804857109891355,,0.1333,,3236.8573676276552152,19,,pnl_ratio is a fraction; lead_days=712; ever_copied=685
+okx,lead_overview,board,125,Alive-Accrue-Orchid,EF6BD2E9CA498237,-0.4589,-361982.9245939400364093,,0.4375,,37512.18,7,,pnl_ratio is a fraction; lead_days=266; ever_copied=370
+okx,lead_overview,board,126,chenyuan,A53ABB45DE8437C5,-0.2924,-53719.410353343983692,,0.5765,,0,0,,pnl_ratio is a fraction; lead_days=709; ever_copied=3
+okx,lead_overview,board,127,Tepid-Token-Raccoon,041B49EE3E5F5C00,1.0E-4,16.105056,,1,,0,0,,pnl_ratio is a fraction; lead_days=997; ever_copied=2
+okx,lead_overview,board,128,Trader_D,295F1E12A34F0B09,0,0,,0,,0,0,,pnl_ratio is a fraction; lead_days=1348; ever_copied=5
+okx,lead_overview,board,129,Oily-Bot-Piston,07AB446028582A4E,0,11.1484397757570345,,0.5,,0,0,,pnl_ratio is a fraction; lead_days=41; ever_copied=4
+okx,lead_overview,board,130,Momentum Trading God,318EE7554752576C,-1.0E-4,-99.951778832,,0,,0,0,,pnl_ratio is a fraction; lead_days=752; ever_copied=21
+okx,lead_overview,board,131,时间很有限,B3C834C23F65A321,-0.0176,-4234.6686096660787081,,0.4889,,0,0,,pnl_ratio is a fraction; lead_days=1300; ever_copied=50
+okx,lead_overview,board,132,bitshark,91CCB52B97C20FA2,-0.003,-3316.0793431062696038,,0.3,,0,0,,pnl_ratio is a fraction; lead_days=1121; ever_copied=1
+okx,lead_overview,board,133,137***2806,E24572C6BF759088,0,0,,0,,0,0,,pnl_ratio is a fraction; lead_days=465; ever_copied=16
+okx,lead_overview,board,134,Jeffx,F740246F4C8BDC75,0,0,,0,,0,0,,pnl_ratio is a fraction; lead_days=765; ever_copied=8
+okx,lead_overview,board,135,AmigoFly,513536981821738399,-0.0445,-13341.6500278076390127,,0.4872,,0,0,,pnl_ratio is a fraction; lead_days=89; ever_copied=0
+okx,lead_overview,board,136,Glass-NFT-Turtle,5251484445FC52D8,-0.0154,-5680.2872999898355931,,0.4778,,0,0,,pnl_ratio is a fraction; lead_days=325; ever_copied=2
+okx,lead_overview,board,137,181***9821,2EE400117A13BEDF,0,0,,0,,0,0,,pnl_ratio is a fraction; lead_days=468; ever_copied=1
+okx,lead_overview,board,138,Faint-Halving-Quagga,776702727568356955,0,0,,0,,0,0,,pnl_ratio is a fraction; lead_days=255; ever_copied=0
+okx,lead_overview,board,139,Ernie.Trader,1894AF025DAA521A,-0.0062,-1976.7185170197071697,,0.4286,,0,0,,pnl_ratio is a fraction; lead_days=889; ever_copied=159
+okx,lead_overview,board,140,KYRR Ai,6DE7F61BFFD009F6,-0.8004,-755.5850412436964889,,0.7551,,539.48,5,,pnl_ratio is a fraction; lead_days=115; ever_copied=128
+okx,lead_overview,board,141,Sean Nexus Alpha,B15E19173830B674,0,0,,0,,7257.1675725045913796,21,,pnl_ratio is a fraction; lead_days=432; ever_copied=1218
+okx,lead_overview,board,142,Nagging,F2EDD3086F9A651F,-0.062,-244313.6021668893989423,,0.4444,,0,0,,pnl_ratio is a fraction; lead_days=529; ever_copied=18
+okx,lead_overview,board,143,WyzFi AI,14B24FC1CDA23436,-0.1131,-3496.0126324444668527,,0.4691,,31200,4,,pnl_ratio is a fraction; lead_days=448; ever_copied=39
+okx,lead_overview,board,144,Frayed-FDV-Frame,6CE9B9D4C7E25E2F,-0.0019,-582.9714,,0.4556,,0,0,,pnl_ratio is a fraction; lead_days=781; ever_copied=3
+okx,lead_overview,board,145,Youtube_Maeuknam,1B86DF757DCCC2DE,0,0,,0,,443.19,4,,pnl_ratio is a fraction; lead_days=821; ever_copied=32
+okx,lead_overview,board,146,Pretty-Longmeixi-760,DA2B29551CBB2AE7,-0.7213,-539829.1859754294268575,,0.4328,,569802.3076816291997934,158,,pnl_ratio is a fraction; lead_days=189; ever_copied=3501
+okx,lead_overview,board,147,"A MD, PhD Trader ",96F4C7FA4260C891,-0.181,-35521.2597011153115352,,0.2778,,7998.0148279928826049,37,,pnl_ratio is a fraction; lead_days=1086; ever_copied=2570
+okx,lead_overview,board,148,subiru,BA1A719B8225DD83,0,0,,0,,2096.0861292337585202,20,,pnl_ratio is a fraction; lead_days=1022; ever_copied=1157
+okx,lead_overview,board,149,Swift-Beacon-Radio,5C872B837465159F,-0.4368,-205622.3104909571178806,,0.5333,,1100,2,,pnl_ratio is a fraction; lead_days=278; ever_copied=16
+okx,lead_overview,board,150,@btc66c,2ABB569F589FE7A7,-0.1074,-55080.362306195806895,,0.4889,,5533.4400006825109982,11,,pnl_ratio is a fraction; lead_days=296; ever_copied=124
+okx,lead_overview,board,151,dai***@yinowealth.com,1499200359BAE11A,0.0183,110089.2624983628215897,,0.4778,,361.8798171885331053,5,,pnl_ratio is a fraction; lead_days=514; ever_copied=112
+okx,lead_overview,board,152,Zen Masters,0FD18D81A6980710,0,-0.00317272,,0,,0,0,,pnl_ratio is a fraction; lead_days=1284; ever_copied=1
+okx,lead_overview,board,153,kxiandaoyan,C419F165132C0C57,-0.6162,-60127.724697714201674,,0.5,,1270415.020743187821713,40,,pnl_ratio is a fraction; lead_days=496; ever_copied=250
+okx,lead_overview,board,154,10s3year,70923A619CCB8F2F,0,0,,0,,15071.3569589025560623,95,,pnl_ratio is a fraction; lead_days=1111; ever_copied=5600
+okx,lead_overview,board,155,Lazy-Testnet-Agave,4EA706D951ADCBED,0,0,,0,,0,0,,pnl_ratio is a fraction; lead_days=1053; ever_copied=1
+okx,lead_overview,board,156,Broken-Web-Quagga,A08235B3C7F48634,0,0,,0,,0,0,,pnl_ratio is a fraction; lead_days=647; ever_copied=2
+okx,lead_overview,board,157,Neve,2128BA01363B35A5,0,0,,0,,0,0,,pnl_ratio is a fraction; lead_days=718; ever_copied=0
+okx,lead_overview,board,158,LuYaoTrader,05F41A1FD4A0C520,0,0,,0,,0,0,,pnl_ratio is a fraction; lead_days=3; ever_copied=0
+okx,lead_overview,board,159,Silver-Leverage-Car,DFC68810E340D687,0,0,,0,,0,0,,pnl_ratio is a fraction; lead_days=4; ever_copied=1
+okx,lead_overview,board,160,DDW,36A47C886FB953EA,0,0,,0,,0,0,,pnl_ratio is a fraction; lead_days=384; ever_copied=0
+okx,lead_overview,board,161,Plebb,E1936A03E66777C6,0,0,,0,,0,0,,pnl_ratio is a fraction; lead_days=761; ever_copied=0
+okx,lead_overview,board,162,zhuichan,756866544810197072,0,0,,0,,0,0,,pnl_ratio is a fraction; lead_days=31; ever_copied=0
+okx,lead_overview,board,163,一道者八,785520338984853602,0,0,,0,,0,0,,pnl_ratio is a fraction; lead_days=13; ever_copied=0
+okx,lead_overview,board,164,choochoo,127F30F1EFC87985,0,0,,0,,0.0000009665383992,2,,pnl_ratio is a fraction; lead_days=1046; ever_copied=3
+okx,lead_overview,board,165,Llniu,B43CF7C619BF0067,0,0,,0,,10100,3,,pnl_ratio is a fraction; lead_days=747; ever_copied=130
+okx,lead_overview,board,166,Good-Cap-Daylily,A72B4B9C78845C00,0,0,,0,,0,0,,pnl_ratio is a fraction; lead_days=24; ever_copied=0
+okx,lead_overview,board,167,tal***@proton.me,0A97BA09396C4DC8,0,0,,0,,8859.660000000000008,46,,pnl_ratio is a fraction; lead_days=747; ever_copied=838
+okx,lead_overview,board,168,Perfect-PoW-Odometer,114A1793308A1CEB,0,0,,0,,50,1,,pnl_ratio is a fraction; lead_days=709; ever_copied=27
+okx,lead_overview,board,169,Homely-18277,643A3247025545B6,-0.4465,-179825.8598204935530388,,0.4778,,200,1,,pnl_ratio is a fraction; lead_days=371; ever_copied=10
+okx,lead_overview,board,170,Intrepid-FOMO-Goose,826719397204409118,-0.1927,-50335.4344473661478146,,0.6136,,0,0,,pnl_ratio is a fraction; lead_days=233; ever_copied=0
+okx,lead_overview,board,171,JrKripto,5C5AE0DBE8132751,0,0,,0,,7487.3800000000000728,10,,pnl_ratio is a fraction; lead_days=430; ever_copied=76
+okx,lead_overview,board,172,The Emperor,FEA1F20A4558468F,0,0,,0,,164916.2637050415937596,112,,pnl_ratio is a fraction; lead_days=460; ever_copied=1148
+hyperliquid,month_pnl_equity_100k_to_20m,month,1,,0xb695651daa495f59dd2725c6fe98322d8b51a92d,0.813452,29919076.28,,,,13823642.57,,,roi is a fraction; all_time_pnl=42740954.83; all_time_roi=0.902502; month_volume=162387305.14
+hyperliquid,month_pnl_equity_100k_to_20m,month,2,,0x218a65e21eddeece7a9df38c6bbdd89f692b7da2,1.352176,16631622.07,,,,11832642.31,,,roi is a fraction; all_time_pnl=26031664.69; all_time_roi=2.231812; month_volume=4721836.82
+hyperliquid,month_pnl_equity_100k_to_20m,month,3,,0xca4903c207a0df58bf37d4bc8bbc5210726f53c8,0.828892,15181822.46,,,,14050904.41,,,roi is a fraction; all_time_pnl=23260961.81; all_time_roi=1.699630; month_volume=56618931.34
+hyperliquid,month_pnl_equity_100k_to_20m,month,4,,0x024294c53a69c1e6b39810b3fac87385752fffa1,0.564275,11863855.65,,,,19844273.12,,,roi is a fraction; all_time_pnl=22847233.80; all_time_roi=1.506800; month_volume=1292139124.35
+hyperliquid,month_pnl_equity_100k_to_20m,month,5,,0xba5d9cc840745aeeeeedac5712e32f13ab8ea352,1.784809,11340256.40,,,,6212809.18,,,roi is a fraction; all_time_pnl=12007302.79; all_time_roi=1.002245; month_volume=33171905.05
+hyperliquid,month_pnl_equity_100k_to_20m,month,6,,0xd47587702a91731dc1089b5db0932cf820151a91,0.582262,10536274.60,,,,11557683.23,,,roi is a fraction; all_time_pnl=79974404.63; all_time_roi=0.509353; month_volume=5747706.19
+hyperliquid,month_pnl_equity_100k_to_20m,month,7,,0xecc846a664e910103c179827dd23fea82cfcd8ce,0.186465,8703217.81,,,,17028566.19,,,roi is a fraction; all_time_pnl=10387741.23; all_time_roi=0.266420; month_volume=191496087.25
+hyperliquid,month_pnl_equity_100k_to_20m,month,8,,0x64a4fbb71858f681f3fa10a42b34180a9a48088d,0.455626,6747989.96,,,,12832252.95,,,roi is a fraction; all_time_pnl=8138813.60; all_time_roi=0.200404; month_volume=217601770.40
+hyperliquid,month_pnl_equity_100k_to_20m,month,9,,0xd4c1f7e8d876c4749228d515473d36f919583d1d,0.669551,6435900.04,,,,1767016.97,,,roi is a fraction; all_time_pnl=30181050.51; all_time_roi=1.717576; month_volume=693399984.84
+hyperliquid,month_pnl_equity_100k_to_20m,month,10,,0xfb1898bb5955fdd11704e397104c6a0e0725eb17,1.823787,6294040.82,,,,2675275.50,,,roi is a fraction; all_time_pnl=6158114.79; all_time_roi=1.275872; month_volume=18408346.57
+hyperliquid,month_pnl_equity_100k_to_20m,month,11,,0x37b81ab9e3ab04b9e3738e4891621205aaa31fd5,3.080497,6281074.34,,,,11877615.44,,,roi is a fraction; all_time_pnl=479172.44; all_time_roi=0.050720; month_volume=89501263.48
+hyperliquid,month_pnl_equity_100k_to_20m,month,12,,0xdd53c5297309130ab5fe5623dc905752e3342b13,0.083785,6131718.13,,,,9415958.00,,,roi is a fraction; all_time_pnl=-12234226.39; all_time_roi=-0.133634; month_volume=140441917.55
+hyperliquid,month_pnl_equity_100k_to_20m,month,13,,0x1f250df59a777d61cb8bd043c12970f3afe4f925,4.884403,5778899.26,,,,1812032.49,,,roi is a fraction; all_time_pnl=-32468932.03; all_time_roi=-0.777314; month_volume=7304993557.79
+hyperliquid,month_pnl_equity_100k_to_20m,month,14,,0xceec48581b3145a575508719f45da07dc57fa7ce,2.874710,5635643.11,,,,14380330.95,,,roi is a fraction; all_time_pnl=16176106.59; all_time_roi=5.735468; month_volume=30233062.54
+hyperliquid,month_pnl_equity_100k_to_20m,month,15,,0xbfc79c444c41a74516bf31237ebf586a231480b4,1.760479,5464350.27,,,,3115415.74,,,roi is a fraction; all_time_pnl=18402006.97; all_time_roi=3.293732; month_volume=15076284.45
+hyperliquid,month_pnl_equity_100k_to_20m,month,16,,0x0a776abbaae0e2161d0e131f57e605efbea4b99b,1.704636,5289103.34,,,,4860978.65,,,roi is a fraction; all_time_pnl=2467706.91; all_time_roi=0.175993; month_volume=39789742.53
+hyperliquid,month_pnl_equity_100k_to_20m,month,17,,0xcf5343ba750a6e30afbb1dadda08bc78f8c8ee11,1.389675,5135100.61,,,,11114071.98,,,roi is a fraction; all_time_pnl=6945511.78; all_time_roi=0.526175; month_volume=300794.57
+hyperliquid,month_pnl_equity_100k_to_20m,month,18,,0x6859da14835424957a1e6b397d8026b1d9ff7e1e,1.318984,5128902.05,,,,8379211.24,,,roi is a fraction; all_time_pnl=30058264.03; all_time_roi=4.094770; month_volume=31308299.02
+hyperliquid,month_pnl_equity_100k_to_20m,month,19,,0x6df99d59cdada18ade521e05edd5e6a2ec91b734,1.361593,4791329.28,,,,4554361.30,,,roi is a fraction; all_time_pnl=9827980.12; all_time_roi=0.446345; month_volume=13640147.02
+hyperliquid,month_pnl_equity_100k_to_20m,month,20,x.com/SilkBtc,0x880ac484a1743862989a441d6d867238c7aa311c,0.650473,4716257.54,,,,638519.63,,,roi is a fraction; all_time_pnl=123383762.59; all_time_roi=1.786274; month_volume=159575914.22
+hyperliquid,month_pnl_equity_100k_to_20m,month,21,,0xd7b19f8aaf5c9619bd5141945a73d2ca74984451,2.779131,4607563.75,,,,9462351.54,,,roi is a fraction; all_time_pnl=-921283.12; all_time_roi=-0.072450; month_volume=8594001.12
+hyperliquid,month_pnl_equity_100k_to_20m,month,22,,0xad59ed47c226987cf458a63428ca10887773ba81,0.519111,4467853.86,,,,13074599.31,,,roi is a fraction; all_time_pnl=-2180729.38; all_time_roi=-0.184955; month_volume=800151.83
+hyperliquid,month_pnl_equity_100k_to_20m,month,23,,0x08bf75d17046412ae08c95b6106993f714487872,1.625698,4415117.52,,,,1542847.70,,,roi is a fraction; all_time_pnl=3763701.46; all_time_roi=0.674382; month_volume=4326378.57
+hyperliquid,month_pnl_equity_100k_to_20m,month,24,,0x9aa589355bf745db9784c8ef3c646360f11b58af,0.403774,4386081.60,,,,10248787.64,,,roi is a fraction; all_time_pnl=6033468.06; all_time_roi=0.402089; month_volume=182669114.89
+hyperliquid,month_pnl_equity_100k_to_20m,month,25,,0x8cc94dc843e1ea7a19805e0cca43001123512b6a,0.635910,4274295.86,,,,6581664.07,,,roi is a fraction; all_time_pnl=22885470.80; all_time_roi=1.046148; month_volume=30504130.34
+hyperliquid,month_pnl_equity_100k_to_20m,month,26,thank you JEFF,0x2d23b731e5f04996a2dfdbe434c7d922afdb5e00,1.286597,4266274.56,,,,5733664.32,,,roi is a fraction; all_time_pnl=18566954.63; all_time_roi=1.683317; month_volume=305386249.00
+hyperliquid,month_pnl_equity_100k_to_20m,month,27,,0xd1dd6d99c5fb5d31ff52eacce5046c7158859e85,0.573046,4237377.91,,,,8287518.39,,,roi is a fraction; all_time_pnl=9197726.42; all_time_roi=1.186694; month_volume=239346616.80
+hyperliquid,month_pnl_equity_100k_to_20m,month,28,,0xe187055ff406f8cdf59fbae53ec20d4ecd9b771d,1.994653,4197566.44,,,,6814878.74,,,roi is a fraction; all_time_pnl=1035795.67; all_time_roi=0.140020; month_volume=23247471.72
+hyperliquid,month_pnl_equity_100k_to_20m,month,29,,0x936cf4fb95c30ce83f658b5bbb247e4bb381bb0f,0.158816,4172502.28,,,,5907400.57,,,roi is a fraction; all_time_pnl=18835400.95; all_time_roi=0.582785; month_volume=344750450.03
+hyperliquid,month_pnl_equity_100k_to_20m,month,30,,0x83ffcfb1f2ad843c474b2e28df86c721cb869d3a,2.518412,4036708.68,,,,5634488.14,,,roi is a fraction; all_time_pnl=7708587.14; all_time_roi=77085.871425; month_volume=0.00
