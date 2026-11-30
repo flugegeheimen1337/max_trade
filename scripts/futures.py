@@ -387,6 +387,44 @@ def cmd_flow() -> int:
         path, entrypoint="python3")
 
 
+def cmd_fetch_archives(kind: str) -> int:
+    research = load_research()
+    path = RESEARCH_DIR / "configs" / "fetch-archives.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "15m", 1.0, research["fees"]["taker"]))
+    return compose_run(
+        ["-m", "research.fetch_archives", "--kind", kind, "--workers", "6",
+         "--out", container_path(RESEARCH_DIR / "market" / "flow15")],
+        path, entrypoint="python3")
+
+
+def cmd_replicate() -> int:
+    research = load_research()
+    out = RESEARCH_DIR / "events" / "replicate.json"
+    path = RESEARCH_DIR / "configs" / "replicate.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "15m", 1.0, research["fees"]["taker"]))
+    return compose_run(
+        ["-m", "research.replicate",
+         "--binance", container_path(RESEARCH_DIR / "market" / "binance"),
+         "--flow", container_path(RESEARCH_DIR / "market" / "flow15"),
+         "--funding", container_path(RESEARCH_DIR / "market" / "bybit_all"),
+         "--out", container_path(out)],
+        path, entrypoint="python3")
+
+
+def cmd_depth() -> int:
+    research = load_research()
+    out = RESEARCH_DIR / "events" / "depth.json"
+    path = RESEARCH_DIR / "configs" / "depth.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "15m", 1.0, research["fees"]["taker"]))
+    return compose_run(
+        ["-m", "research.depth_book",
+         "--binance", container_path(RESEARCH_DIR / "market" / "binance"),
+         "--flow", container_path(RESEARCH_DIR / "market" / "flow15"),
+         "--funding", container_path(RESEARCH_DIR / "market" / "bybit_all"),
+         "--out", container_path(out)],
+        path, entrypoint="python3")
+
+
 def cmd_edge() -> int:
     research = load_research()
     datadir, universe, _ = data_source(research, True)
@@ -665,6 +703,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("edge", help="iteration 20: new mechanisms, holdout stays closed")
     sub.add_parser("hysteresis", help="iteration 21: one 12h rank-hysteresis book, no holdout")
     sub.add_parser("flow", help="iteration 21: Binance flow and the Bybit cross-check, no holdout")
+    fetch = sub.add_parser("fetch-archives", help="iteration 22: public trades and one-percent depth, no holdout days")
+    fetch.add_argument("--kind", choices=("bybit", "okx", "depth"), required=True)
+    sub.add_parser("replicate", help="iteration 22: one 24h flow replication, no holdout")
+    sub.add_parser("depth", help="iteration 22: five one-percent depth cells, no holdout")
     sub.add_parser("tape", help="record public trades and liquidations, read-only")
     sub.add_parser("schemes", help="joins of the two surviving signals with fee and funding")
     tune = sub.add_parser("tune", help="percent targets and a 1% stake on the pace signals")
@@ -731,6 +773,12 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_hysteresis()
     if args.command == "flow":
         return cmd_flow()
+    if args.command == "fetch-archives":
+        return cmd_fetch_archives(args.kind)
+    if args.command == "replicate":
+        return cmd_replicate()
+    if args.command == "depth":
+        return cmd_depth()
     if args.command == "tape":
         return cmd_tape()
     if args.command == "schemes":

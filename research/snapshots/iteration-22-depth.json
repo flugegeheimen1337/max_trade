@@ -1,0 +1,154 @@
+{
+ "holdout_loaded": false,
+ "candidate": false,
+ "cells": {
+  "imbalance_15m": {
+   "early": {
+    "n": 0,
+    "status": "THIN"
+   },
+   "development": {
+    "n": 12189,
+    "mean_gross": 0.0002838772434370514,
+    "mean_net": -0.0008195737599266373,
+    "mean_stress": -0.0012195737599266373,
+    "hac_t": -14.39100250091514,
+    "gross_hac_t": 4.978620910647342
+   },
+   "validation": {
+    "n": 13399,
+    "mean_gross": 2.8400167092378117e-05,
+    "mean_net": -0.0010732898478341092,
+    "mean_stress": -0.0014732898478341091,
+    "hac_t": -13.03904337043091,
+    "gross_hac_t": 0.34488870224993307
+   },
+   "passed": false,
+   "candidate": false
+  },
+  "imbalance_1h": {
+   "early": {
+    "n": 0,
+    "status": "THIN"
+   },
+   "development": {
+    "n": 6875,
+    "mean_gross": 0.0007978439559113776,
+    "mean_net": -0.00031160698954316786,
+    "mean_stress": -0.0007116069895431678,
+    "hac_t": -2.2134201994394376,
+    "gross_hac_t": 5.659742319058796
+   },
+   "validation": {
+    "n": 4672,
+    "mean_gross": 3.8164274201084014e-05,
+    "mean_net": -0.0010670028234016557,
+    "mean_stress": -0.001467002823401656,
+    "hac_t": -5.027712458666473,
+    "gross_hac_t": 0.1797687196906761
+   },
+   "passed": false,
+   "candidate": false
+  },
+  "exhaust_fade_15m": {
+   "early": {
+    "n": 0,
+    "status": "THIN"
+   },
+   "development": {
+    "n": 5072,
+    "mean_gross": 0.0005179407002032711,
+    "mean_net": -0.0005825078092604516,
+    "mean_stress": -0.0009825078092604517,
+    "hac_t": -2.3656118495715033,
+    "gross_hac_t": 2.1035194500652077
+   },
+   "validation": {
+    "n": 2041,
+    "mean_gross": 0.0001328893875148216,
+    "mean_net": -0.0009610498040579369,
+    "mean_stress": -0.0013610498040579372,
+    "hac_t": -2.703127856200671,
+    "gross_hac_t": 0.37443840039771237
+   },
+   "passed": false,
+   "candidate": false
+  },
+  "exhaust_follow_15m": {
+   "early": {
+    "n": 0,
+    "status": "THIN"
+   },
+   "development": {
+    "n": 5072,
+    "mean_gross": -0.0005179407002032711,
+    "mean_net": -0.0016174921907395493,
+    "mean_stress": -0.0020174921907395492,
+    "hac_t": -6.5687680614286865,
+    "gross_hac_t": -2.1035194500652077
+   },
+   "validation": {
+    "n": 2041,
+    "mean_gross": -0.0001328893875148216,
+    "mean_net": -0.001238950195942063,
+    "mean_stress": -0.0016389501959420637,
+    "hac_t": -3.4847733935903005,
+    "gross_hac_t": -0.37443840039771237
+   },
+   "passed": false,
+   "candidate": false
+  },
+  "impact_fade_15m": {
+   "early": {
+    "n": 0,
+    "status": "THIN"
+   },
+   "development": {
+    "n": 5726,
+    "mean_gross": 0.0005139782757789432,
+    "mean_net": -0.0005848027423838234,
+    "mean_stress": -0.0009848027423838236,
+    "hac_t": -2.3367952832161225,
+    "gross_hac_t": 2.0537722630372937
+   },
+   "validation": {
+    "n": 2102,
+    "mean_gross": 0.0001725316491283251,
+    "mean_net": -0.0009197812100534068,
+    "mean_stress": -0.0013197812100534069,
+    "hac_t": -2.110847126301121,
+    "gross_hac_t": 0.3965808482101836
+   },
+   "passed": false,
+   "candidate": false
+  }
+ },
+ "symbols": {
+  "BTCUSDT": {
+   "price_bars": 179616,
+   "depth_bars": 108481
+  },
+  "ETHUSDT": {
+   "price_bars": 179616,
+   "depth_bars": 108577
+  },
+  "SOLUSDT": {
+   "price_bars": 179136,
+   "depth_bars": 108289
+  },
+  "XRPUSDT": {
+   "price_bars": 179136,
+   "depth_bars": 108385
+  },
+  "DOGEUSDT": {
+   "price_bars": 179616,
+   "depth_bars": 108471
+  },
+  "BNBUSDT": {
+   "price_bars": 179616,
+   "depth_bars": 108481
+  }
+ },
+ "any_passed": false,
+ "research_paused": true
+}
