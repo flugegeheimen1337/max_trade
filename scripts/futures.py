@@ -360,6 +360,33 @@ def cmd_book() -> int:
                        path, entrypoint="python3")
 
 
+def cmd_hysteresis() -> int:
+    research = load_research()
+    datadir, universe, _ = data_source(research, True)
+    out = RESEARCH_DIR / "events" / "hysteresis.json"
+    path = RESEARCH_DIR / "configs" / "hysteresis.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    return compose_run(
+        ["-m", "research.hysteresis", "--datadir", datadir, "--universe", universe,
+         "--out", container_path(out)],
+        path, entrypoint="python3")
+
+
+def cmd_flow() -> int:
+    research = load_research()
+    out = RESEARCH_DIR / "events" / "flow.json"
+    path = RESEARCH_DIR / "configs" / "flow.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    return compose_run(
+        ["-m", "research.flow",
+         "--binance", container_path(RESEARCH_DIR / "market" / "binance"),
+         "--bybit", container_path(RESEARCH_DIR / "market" / "bybit_all"),
+         "--bybit-15m", container_path(ROOT / "user_data" / "data" / "bybit"),
+         "--funding", container_path(RESEARCH_DIR / "market" / "bybit_all"),
+         "--out", container_path(out)],
+        path, entrypoint="python3")
+
+
 def cmd_edge() -> int:
     research = load_research()
     datadir, universe, _ = data_source(research, True)
@@ -636,6 +663,8 @@ def main(argv: list[str] | None = None) -> int:
     history.add_argument("step", choices=("instruments", "daily", "pit", "hourly", "listing-funding", "intraday"))
     history.add_argument("--shard", default="0/1", help="i/n for parallel hourly downloads")
     sub.add_parser("edge", help="iteration 20: new mechanisms, holdout stays closed")
+    sub.add_parser("hysteresis", help="iteration 21: one 12h rank-hysteresis book, no holdout")
+    sub.add_parser("flow", help="iteration 21: Binance flow and the Bybit cross-check, no holdout")
     sub.add_parser("tape", help="record public trades and liquidations, read-only")
     sub.add_parser("schemes", help="joins of the two surviving signals with fee and funding")
     tune = sub.add_parser("tune", help="percent targets and a 1% stake on the pace signals")
@@ -698,6 +727,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_scan(args.timeframes, args.wide, args.levels)
     if args.command == "edge":
         return cmd_edge()
+    if args.command == "hysteresis":
+        return cmd_hysteresis()
+    if args.command == "flow":
+        return cmd_flow()
     if args.command == "tape":
         return cmd_tape()
     if args.command == "schemes":

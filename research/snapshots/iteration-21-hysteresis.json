@@ -1,0 +1,131 @@
+{
+ "holdout_loaded": false,
+ "reproduction_development_gross": 0.4695494343046133,
+ "fee_samples_original": [
+  {
+   "time": "2021-12-01 00:00:00+00:00",
+   "turnover": 1.0,
+   "cost": 0.00055,
+   "turnover_times_fee": 0.00055,
+   "gap": 0.0
+  },
+  {
+   "time": "2021-12-01 12:00:00+00:00",
+   "turnover": 2.0,
+   "cost": 0.0011,
+   "turnover_times_fee": 0.0011,
+   "gap": 0.0
+  },
+  {
+   "time": "2021-12-02 00:00:00+00:00",
+   "turnover": 2.0,
+   "cost": 0.0011,
+   "turnover_times_fee": 0.0011,
+   "gap": 0.0
+  },
+  {
+   "time": "2021-12-02 12:00:00+00:00",
+   "turnover": 1.5,
+   "cost": 0.000825,
+   "turnover_times_fee": 0.000825,
+   "gap": 0.0
+  },
+  {
+   "time": "2021-12-03 00:00:00+00:00",
+   "turnover": 1.5,
+   "cost": 0.000825,
+   "turnover_times_fee": 0.000825,
+   "gap": 0.0
+  }
+ ],
+ "original": {
+  "early": {
+   "bars": 1460,
+   "return": -0.46015365858972895,
+   "return_gross": 0.22308711521979482,
+   "cost": 0.6832407738095239,
+   "turnover_per_bar": 0.8508602413568166,
+   "breakeven_fee": 0.00017958224695338996,
+   "sharpe": -1.0742180961124552,
+   "gross_t_hac": 0.742022694940556,
+   "net_t_hac": -1.5126383207493612,
+   "max_drawdown": -0.5188513383161677,
+   "avg_holding_bars": null,
+   "avg_holding_hours": null
+  },
+  "development": {
+   "bars": 1712,
+   "return": -0.9765086014096723,
+   "return_gross": 0.4695494343046133,
+   "cost": 1.4460580357142858,
+   "turnover_per_bar": 1.535745577436582,
+   "breakeven_fee": 0.0001785904731963076,
+   "sharpe": -1.557285568417197,
+   "gross_t_hac": 1.1962884838961338,
+   "net_t_hac": -2.4689899228409162,
+   "max_drawdown": -1.074247641433405,
+   "avg_holding_bars": null,
+   "avg_holding_hours": null
+  },
+  "validation": {
+   "bars": 570,
+   "return": -0.40957729141077925,
+   "return_gross": 0.07436378001779212,
+   "cost": 0.48394107142857146,
+   "turnover_per_bar": 1.543671679197995,
+   "breakeven_fee": 8.451458539993423e-05,
+   "sharpe": -1.814197100185584,
+   "gross_t_hac": 0.28165257904158136,
+   "net_t_hac": -1.539624501925671,
+   "max_drawdown": -0.6392037013717091,
+   "avg_holding_bars": null,
+   "avg_holding_hours": null
+  }
+ },
+ "hysteresis": {
+  "early": {
+   "bars": 1460,
+   "return": -0.36166666926806257,
+   "return_gross": 0.24789787438273106,
+   "cost": 0.6095645436507937,
+   "turnover_per_bar": 0.7591090207357332,
+   "breakeven_fee": 0.0002236741495722732,
+   "sharpe": -0.8862516718154381,
+   "gross_t_hac": 0.8668133008230029,
+   "net_t_hac": -1.2522369488432326,
+   "max_drawdown": -0.4437412131454424,
+   "avg_holding_bars": 1.5284438998774725,
+   "avg_holding_hours": 18.34132679852967
+  },
+  "development": {
+   "bars": 1712,
+   "return": -0.6854865593790813,
+   "return_gross": 0.6088473493510773,
+   "cost": 1.2943339087301586,
+   "turnover_per_bar": 1.3746112029844504,
+   "breakeven_fee": 0.00025871688896076436,
+   "sharpe": -1.0569902940633877,
+   "gross_t_hac": 1.4841817929499044,
+   "net_t_hac": -1.656980829779523,
+   "max_drawdown": -0.7679277086841431,
+   "avg_holding_bars": 1.5519740606522983,
+   "avg_holding_hours": 18.623688727827577
+  },
+  "validation": {
+   "bars": 570,
+   "return": -0.5137532493165828,
+   "return_gross": -0.07676690011023357,
+   "cost": 0.4369863492063492,
+   "turnover_per_bar": 1.393895850737956,
+   "breakeven_fee": -9.66203981824863e-05,
+   "sharpe": -2.236104161103292,
+   "gross_t_hac": -0.2883172306029374,
+   "net_t_hac": -1.914368186704442,
+   "max_drawdown": -0.7022788541173197,
+   "avg_holding_bars": 1.5300903672370698,
+   "avg_holding_hours": 18.36108440684484
+  }
+ },
+ "passed": false,
+ "closed": true
+}
