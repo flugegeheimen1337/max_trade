@@ -1,0 +1,103 @@
+{
+ "files": [
+  "2026-11-30.jsonl"
+ ],
+ "rows": 204092,
+ "kinds": {
+  "trade": 204036,
+  "liquidation": 56
+ },
+ "per_symbol": {
+  "trade:XRPUSDT": 21635,
+  "trade:ETHUSDT": 48507,
+  "trade:DOGEUSDT": 11793,
+  "trade:BTCUSDT": 82937,
+  "trade:SUIUSDT": 4377,
+  "trade:SOLUSDT": 15596,
+  "trade:AVAXUSDT": 3889,
+  "trade:BNBUSDT": 6229,
+  "trade:LINKUSDT": 5758,
+  "trade:ADAUSDT": 3315,
+  "liquidation:BTCUSDT": 22,
+  "liquidation:ETHUSDT": 19,
+  "liquidation:ADAUSDT": 3,
+  "liquidation:SOLUSDT": 7,
+  "liquidation:DOGEUSDT": 3,
+  "liquidation:XRPUSDT": 2
+ },
+ "duplicate_prints": 50020,
+ "duplicate_ids": 0,
+ "rows_with_receive_time": 28084,
+ "receive_minus_event_ms": {
+  "p50": 137,
+  "p95": 141,
+  "max": 612
+ },
+ "time_reversals": 0,
+ "trade_gaps_over_5min": {},
+ "max_trade_gap_seconds": {},
+ "trade_id_holes_after_ids_started": {
+  "DOGEUSDT": {
+   "ids": 0,
+   "holes": 0,
+   "missing_ids": 0
+  },
+  "BTCUSDT": {
+   "ids": 0,
+   "holes": 0,
+   "missing_ids": 0
+  },
+  "ETHUSDT": {
+   "ids": 0,
+   "holes": 0,
+   "missing_ids": 0
+  },
+  "BNBUSDT": {
+   "ids": 0,
+   "holes": 0,
+   "missing_ids": 0
+  },
+  "XRPUSDT": {
+   "ids": 0,
+   "holes": 0,
+   "missing_ids": 0
+  },
+  "SUIUSDT": {
+   "ids": 0,
+   "holes": 0,
+   "missing_ids": 0
+  },
+  "AVAXUSDT": {
+   "ids": 0,
+   "holes": 0,
+   "missing_ids": 0
+  },
+  "SOLUSDT": {
+   "ids": 0,
+   "holes": 0,
+   "missing_ids": 0
+  },
+  "LINKUSDT": {
+   "ids": 0,
+   "holes": 0,
+   "missing_ids": 0
+  },
+  "ADAUSDT": {
+   "ids": 0,
+   "holes": 0,
+   "missing_ids": 0
+  }
+ },
+ "trade_ids_not_integers": 28080,
+ "liquidation": {
+  "rows": 56,
+  "with_id": 0,
+  "with_received": 4,
+  "missing": {},
+  "sides": {
+   "Buy": 13,
+   "Sell": 43
+  }
+ },
+ "reconnects_in_file": 0
+}
