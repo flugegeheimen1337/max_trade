@@ -1,0 +1,597 @@
+{
+ "holdout_loaded": false,
+ "candidate": false,
+ "binance_reproduction": {
+  "n": 165,
+  "mean_gross": 0.015966673372133033,
+  "mean_net": 0.014744463069102747,
+  "mean_stress": 0.014344463069102746,
+  "hac_t": 2.738928031477854,
+  "gross_hac_t": 2.9720799262417192
+ },
+ "venues": {
+  "bybit": {
+   "cell": {
+    "early": {
+     "n": 331,
+     "mean_gross": 0.010947413982579054,
+     "mean_net": 0.010204810870796584,
+     "mean_stress": 0.00980481087079658,
+     "hac_t": 1.6672338431180065,
+     "gross_hac_t": 1.7980340691852352
+    },
+    "development": {
+     "n": 176,
+     "mean_gross": 0.025663292169228104,
+     "mean_net": 0.02426949245331903,
+     "mean_stress": 0.02386949245331903,
+     "hac_t": 3.9174535650460878,
+     "gross_hac_t": 4.135979003749438
+    },
+    "validation": {
+     "n": 54,
+     "mean_gross": -0.001334055919638728,
+     "mean_net": -0.0022451227714905663,
+     "mean_stress": -0.002645122771490571,
+     "hac_t": -0.2567414004679504,
+     "gross_hac_t": -0.1512164900197204
+    }
+   },
+   "primary_pass": false,
+   "funding_complete": true,
+   "diagnostics": {
+    "early": {
+     "n": 331,
+     "by_symbol": {
+      "ETHUSDT": {
+       "n": 71,
+       "mean_net": 0.014273202622676395
+      },
+      "BTCUSDT": {
+       "n": 23,
+       "mean_net": 0.02243664603741174
+      },
+      "XRPUSDT": {
+       "n": 50,
+       "mean_net": 0.01171553863066879
+      },
+      "DOGEUSDT": {
+       "n": 60,
+       "mean_net": 0.008871590133220059
+      },
+      "SOLUSDT": {
+       "n": 80,
+       "mean_net": 0.006737703882481527
+      },
+      "BNBUSDT": {
+       "n": 47,
+       "mean_net": 0.004069436234851281
+      }
+     },
+     "positive_share": {
+      "ETHUSDT": 0.21232106351988603,
+      "BTCUSDT": 0.0948697061333648,
+      "XRPUSDT": 0.1846657302513521,
+      "DOGEUSDT": 0.1811697323943899,
+      "SOLUSDT": 0.23971405492547368,
+      "BNBUSDT": 0.08725971277553388
+     },
+     "without_doge_xrp_sol": {
+      "n": 141,
+      "mean_net": 0.0122035726816206,
+      "hac_t": 1.8086016515935472
+     },
+     "without_five_winners": {
+      "n": 326,
+      "mean_net": 0.005597392464064279,
+      "hac_t": 0.5430732479135073
+     },
+     "bootstrap": {
+      "low": -0.0029553078447791324,
+      "high": 0.021973678000079034,
+      "block": 6,
+      "includes_zero": true
+     },
+     "regimes": {
+      "up": {
+       "n": 68,
+       "mean_net": 0.01597270073993097
+      },
+      "down": {
+       "n": 242,
+       "mean_net": 0.008252775655407725
+      },
+      "high_vol": {
+       "n": 88,
+       "mean_net": 0.019867460649583203
+      },
+      "low_vol": {
+       "n": 212,
+       "mean_net": 0.005257658846964305
+      }
+     }
+    },
+    "development": {
+     "n": 176,
+     "by_symbol": {
+      "SOLUSDT": {
+       "n": 38,
+       "mean_net": 0.027873167945216413
+      },
+      "DOGEUSDT": {
+       "n": 65,
+       "mean_net": 0.020018161569359746
+      },
+      "ETHUSDT": {
+       "n": 10,
+       "mean_net": 0.029001197871834295
+      },
+      "BNBUSDT": {
+       "n": 31,
+       "mean_net": 0.014752644037254807
+      },
+      "BTCUSDT": {
+       "n": 3,
+       "mean_net": 0.034145825494627066
+      },
+      "XRPUSDT": {
+       "n": 29,
+       "mean_net": 0.03659615060346269
+      }
+     },
+     "positive_share": {
+      "SOLUSDT": 0.22340955136351187,
+      "DOGEUSDT": 0.37686135246849894,
+      "ETHUSDT": 0.062285321897409214,
+      "BNBUSDT": 0.10786508907771629,
+      "BTCUSDT": 0.017081268933245772,
+      "XRPUSDT": 0.21249741625961827
+     },
+     "without_doge_xrp_sol": {
+      "n": 44,
+      "mean_net": 0.01931321409902553,
+      "hac_t": 3.0642175842825603
+     },
+     "without_five_winners": {
+      "n": 171,
+      "mean_net": 0.01576078990224981,
+      "hac_t": 1.8357458028189524
+     },
+     "bootstrap": {
+      "low": 0.013375781629026097,
+      "high": 0.037750908728558144,
+      "block": 5,
+      "includes_zero": false
+     },
+     "regimes": {
+      "up": {
+       "n": 103,
+       "mean_net": 0.02076022977755615
+      },
+      "down": {
+       "n": 73,
+       "mean_net": 0.029220917872546107
+      },
+      "high_vol": {
+       "n": 130,
+       "mean_net": 0.019612188609985877
+      },
+      "low_vol": {
+       "n": 46,
+       "mean_net": 0.03743143809752141
+      }
+     }
+    },
+    "validation": {
+     "n": 54,
+     "by_symbol": {
+      "SOLUSDT": {
+       "n": 11,
+       "mean_net": -0.006655121192901938
+      },
+      "DOGEUSDT": {
+       "n": 19,
+       "mean_net": -0.009434313362623436
+      },
+      "XRPUSDT": {
+       "n": 9,
+       "mean_net": 0.013209609052381843
+      },
+      "BNBUSDT": {
+       "n": 7,
+       "mean_net": -0.0046595441059357895
+      },
+      "ETHUSDT": {
+       "n": 7,
+       "mean_net": 0.0002824555495281491
+      },
+      "BTCUSDT": {
+       "n": 1,
+       "mean_net": 0.04297479577469287
+      }
+     },
+     "positive_share": {
+      "SOLUSDT": 0.21413584675686959,
+      "DOGEUSDT": 0.26493532446223894,
+      "XRPUSDT": 0.2922278550619462,
+      "BNBUSDT": 0.09875045622728137,
+      "ETHUSDT": 0.08849118884819303,
+      "BTCUSDT": 0.04145932864347085
+     },
+     "without_doge_xrp_sol": {
+      "n": 15,
+      "mean_net": 0.0008223450586559597,
+      "hac_t": 0.11126316538204307
+     },
+     "without_five_winners": {
+      "n": 49,
+      "mean_net": -0.012395619912629606,
+      "hac_t": -1.0371544494730203
+     },
+     "bootstrap": {
+      "low": -0.01910716266467512,
+      "high": 0.014853792864935624,
+      "block": 3,
+      "includes_zero": true
+     },
+     "regimes": {
+      "up": {
+       "n": 16,
+       "mean_net": -0.012848297547323057
+      },
+      "down": {
+       "n": 38,
+       "mean_net": 0.0022193718709652174
+      },
+      "high_vol": {
+       "n": 28,
+       "mean_net": 0.004658259270900031
+      },
+      "low_vol": {
+       "n": 26,
+       "mean_net": -0.009679534201757366
+      }
+     }
+    }
+   },
+   "portfolio": {
+    "max_concurrent": 6,
+    "early": {
+     "bars": 70080,
+     "return": 0.6595248671791624,
+     "hac_t": 1.5245277389154215,
+     "mean_concurrent": 0.4534246575342466
+    },
+    "development": {
+     "bars": 82176,
+     "return": 0.7275102717843225,
+     "hac_t": 3.09242477959902,
+     "mean_concurrent": 0.205607476635514
+    },
+    "validation": {
+     "bars": 27360,
+     "return": -0.010721345976832566,
+     "hac_t": -0.10330098845303837,
+     "mean_concurrent": 0.18947368421052632
+    }
+   },
+   "overlap": {
+    "trades": 561,
+    "trades_overlapping_another_symbol": 270
+   },
+   "flags": {
+    "alts_development": false,
+    "extremes_development": false,
+    "bootstrap_development": false,
+    "portfolio_development": false,
+    "alts_validation": false,
+    "extremes_validation": true,
+    "bootstrap_validation": true,
+    "portfolio_validation": true,
+    "concentration": false,
+    "top_symbol": "DOGEUSDT",
+    "top_share": 0.37686135246849894
+   },
+   "closed": true,
+   "candidate": false,
+   "bars": {
+    "BTCUSDT": 179614,
+    "ETHUSDT": 179614,
+    "SOLUSDT": 162403,
+    "XRPUSDT": 166904,
+    "DOGEUSDT": 164981,
+    "BNBUSDT": 162402
+   }
+  },
+  "okx": {
+   "cell": {
+    "early": {
+     "n": 252,
+     "mean_gross": 0.006645107493120441,
+     "mean_net": 0.005545107493120444,
+     "mean_stress": 0.005145107493120437,
+     "hac_t": 0.9547701783498973,
+     "gross_hac_t": 1.144170870309048
+    },
+    "development": {
+     "n": 266,
+     "mean_gross": 0.017440194534594507,
+     "mean_net": 0.01634019453459451,
+     "mean_stress": 0.01594019453459451,
+     "hac_t": 4.547938267412908,
+     "gross_hac_t": 4.854099377279911
+    },
+    "validation": {
+     "n": 45,
+     "mean_gross": 0.008949353209275703,
+     "mean_net": 0.007849353209275706,
+     "mean_stress": 0.007449353209275702,
+     "hac_t": 0.6693602887315133,
+     "gross_hac_t": 0.7631637267949921
+    }
+   },
+   "primary_pass": false,
+   "funding_complete": false,
+   "diagnostics": {
+    "early": {
+     "n": 252,
+     "by_symbol": {
+      "BTCUSDT": {
+       "n": 19,
+       "mean_net": 0.026777670364775238
+      },
+      "ETHUSDT": {
+       "n": 22,
+       "mean_net": -0.0005999975423233054
+      },
+      "SOLUSDT": {
+       "n": 92,
+       "mean_net": -0.001941280573674687
+      },
+      "XRPUSDT": {
+       "n": 74,
+       "mean_net": 0.006104573000590579
+      },
+      "DOGEUSDT": {
+       "n": 45,
+       "mean_net": 0.013970015733357842
+      }
+     },
+     "positive_share": {
+      "BTCUSDT": 0.09711065766153312,
+      "ETHUSDT": 0.06544834455679782,
+      "SOLUSDT": 0.36321295863602915,
+      "XRPUSDT": 0.2482937256200246,
+      "DOGEUSDT": 0.22593431352561577
+     },
+     "without_doge_xrp_sol": {
+      "n": 41,
+      "mean_net": 0.0120872144146248,
+      "hac_t": 1.1513708504892766
+     },
+     "without_five_winners": {
+      "n": 247,
+      "mean_net": 0.00032231735909790617,
+      "hac_t": 0.03513104737216743
+     },
+     "bootstrap": {
+      "low": -0.006468628493347582,
+      "high": 0.016503903640822448,
+      "block": 6,
+      "includes_zero": true
+     },
+     "regimes": {
+      "up": {
+       "n": 37,
+       "mean_net": -0.008170556562327581
+      },
+      "down": {
+       "n": 166,
+       "mean_net": 0.004137170043015305
+      },
+      "high_vol": {
+       "n": 58,
+       "mean_net": 0.009788103548443812
+      },
+      "low_vol": {
+       "n": 73,
+       "mean_net": -0.011766187261783547
+      }
+     }
+    },
+    "development": {
+     "n": 266,
+     "by_symbol": {
+      "SOLUSDT": {
+       "n": 72,
+       "mean_net": 0.024724302217602925
+      },
+      "BNBUSDT": {
+       "n": 60,
+       "mean_net": 0.008395200918358964
+      },
+      "DOGEUSDT": {
+       "n": 66,
+       "mean_net": 0.014910922446415722
+      },
+      "XRPUSDT": {
+       "n": 59,
+       "mean_net": 0.018356287502351114
+      },
+      "BTCUSDT": {
+       "n": 3,
+       "mean_net": 0.008810315359299426
+      },
+      "ETHUSDT": {
+       "n": 6,
+       "mean_net": -0.005157143124476785
+      }
+     },
+     "positive_share": {
+      "SOLUSDT": 0.33197664365079715,
+      "BNBUSDT": 0.16022843490529565,
+      "DOGEUSDT": 0.2588542217528743,
+      "XRPUSDT": 0.23925442415212836,
+      "BTCUSDT": 0.003988123250359103,
+      "ETHUSDT": 0.0056981522885460245
+     },
+     "without_doge_xrp_sol": {
+      "n": 69,
+      "mean_net": 0.0072347846729358765,
+      "hac_t": 1.6890121727992766
+     },
+     "without_five_winners": {
+      "n": 261,
+      "mean_net": 0.012451891066047114,
+      "hac_t": 1.8311113402249979
+     },
+     "bootstrap": {
+      "low": 0.00943037996047423,
+      "high": 0.023454383242519156,
+      "block": 6,
+      "includes_zero": false
+     },
+     "regimes": {
+      "up": {
+       "n": 172,
+       "mean_net": 0.013490054579693534
+      },
+      "down": {
+       "n": 94,
+       "mean_net": 0.021555344239306932
+      },
+      "high_vol": {
+       "n": 175,
+       "mean_net": 0.018146416667719757
+      },
+      "low_vol": {
+       "n": 91,
+       "mean_net": 0.012866690432430581
+      }
+     }
+    },
+    "validation": {
+     "n": 45,
+     "by_symbol": {
+      "DOGEUSDT": {
+       "n": 8,
+       "mean_net": 0.046946704161698966
+      },
+      "BNBUSDT": {
+       "n": 5,
+       "mean_net": 0.008793865958411284
+      },
+      "XRPUSDT": {
+       "n": 18,
+       "mean_net": -0.0045305387725105145
+      },
+      "SOLUSDT": {
+       "n": 9,
+       "mean_net": 0.0030884840220640275
+      },
+      "ETHUSDT": {
+       "n": 3,
+       "mean_net": -0.0050899715415762105
+      },
+      "BTCUSDT": {
+       "n": 2,
+       "mean_net": 0.0013505938315501037
+      }
+     },
+     "positive_share": {
+      "DOGEUSDT": 0.37519885796904767,
+      "BNBUSDT": 0.05658372015284295,
+      "XRPUSDT": 0.2957411075015071,
+      "SOLUSDT": 0.1538561940226764,
+      "ETHUSDT": 0.04874784810039624,
+      "BTCUSDT": 0.06987227225352952
+     },
+     "without_doge_xrp_sol": {
+      "n": 10,
+      "mean_net": 0.0031400602830427998,
+      "hac_t": 0.2355250025656822
+     },
+     "without_five_winners": {
+      "n": 40,
+      "mean_net": -0.008711243351383315,
+      "hac_t": -0.8539418903696708
+     },
+     "bootstrap": {
+      "low": -0.01284234419706245,
+      "high": 0.034222989941704716,
+      "block": 3,
+      "includes_zero": true
+     },
+     "regimes": {
+      "up": {
+       "n": 10,
+       "mean_net": -0.0036159231760279882
+      },
+      "down": {
+       "n": 35,
+       "mean_net": 0.01112514646221962
+      },
+      "high_vol": {
+       "n": 29,
+       "mean_net": -0.001370758773627984
+      },
+      "low_vol": {
+       "n": 16,
+       "mean_net": 0.024560806178288642
+      }
+     }
+    }
+   },
+   "portfolio": {
+    "max_concurrent": 5,
+    "early": {
+     "bars": 43904,
+     "return": 0.2871872852658661,
+     "hac_t": 0.8794215366587684,
+     "mean_concurrent": 0.5510204081632653
+    },
+    "development": {
+     "bars": 82176,
+     "return": 0.7696904694113174,
+     "hac_t": 3.1558208459944344,
+     "mean_concurrent": 0.3107476635514019
+    },
+    "validation": {
+     "bars": 27328,
+     "return": 0.06361803749866482,
+     "hac_t": 0.5084320834654377,
+     "mean_concurrent": 0.15807962529274006
+    }
+   },
+   "overlap": {
+    "trades": 563,
+    "trades_overlapping_another_symbol": 251
+   },
+   "flags": {
+    "alts_development": false,
+    "extremes_development": false,
+    "bootstrap_development": false,
+    "portfolio_development": false,
+    "alts_validation": false,
+    "extremes_validation": true,
+    "bootstrap_validation": true,
+    "portfolio_validation": false,
+    "concentration": false,
+    "top_symbol": "SOLUSDT",
+    "top_share": 0.33197664365079715
+   },
+   "closed": true,
+   "candidate": false,
+   "bars": {
+    "BTCUSDT": 153258,
+    "ETHUSDT": 153304,
+    "SOLUSDT": 153302,
+    "XRPUSDT": 153252,
+    "DOGEUSDT": 153301,
+    "BNBUSDT": 110338
+   }
+  }
+ },
+ "direction_closed": true,
+ "research_paused": true
+}
