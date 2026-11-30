@@ -360,6 +360,28 @@ def cmd_book() -> int:
                        path, entrypoint="python3")
 
 
+def cmd_edge() -> int:
+    research = load_research()
+    datadir, universe, _ = data_source(research, True)
+    out = RESEARCH_DIR / "events" / "edge.json"
+    path = RESEARCH_DIR / "configs" / "edge.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    return compose_run(
+        ["-m", "research.edge", "--datadir", datadir, "--universe", universe,
+         "--oi", container_path(RESEARCH_DIR / "market" / "open_interest"),
+         "--out", container_path(out)],
+        path, entrypoint="python3")
+
+
+def cmd_tape() -> int:
+    research = load_research()
+    path = RESEARCH_DIR / "configs" / "tape.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    return compose_run(
+        ["-m", "research.tape_recorder", "--out", container_path(RESEARCH_DIR / "tape")],
+        path, entrypoint="python3")
+
+
 def cmd_schemes() -> int:
     research = load_research()
     win = windows(research)
@@ -613,6 +635,8 @@ def main(argv: list[str] | None = None) -> int:
     history = sub.add_parser("history", help="all Bybit USDT perpetuals, active and closed")
     history.add_argument("step", choices=("instruments", "daily", "pit", "hourly", "listing-funding", "intraday"))
     history.add_argument("--shard", default="0/1", help="i/n for parallel hourly downloads")
+    sub.add_parser("edge", help="iteration 20: new mechanisms, holdout stays closed")
+    sub.add_parser("tape", help="record public trades and liquidations, read-only")
     sub.add_parser("schemes", help="joins of the two surviving signals with fee and funding")
     tune = sub.add_parser("tune", help="percent targets and a 1% stake on the pace signals")
     tune.add_argument("--holdout", help="the configuration chosen in the earlier run")
@@ -672,6 +696,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_open_interest(pair_set(args.set), args.start)
     if args.command == "scan":
         return cmd_scan(args.timeframes, args.wide, args.levels)
+    if args.command == "edge":
+        return cmd_edge()
+    if args.command == "tape":
+        return cmd_tape()
     if args.command == "schemes":
         return cmd_schemes()
     if args.command == "tune":
