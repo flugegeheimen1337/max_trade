@@ -438,6 +438,24 @@ def cmd_edge() -> int:
         path, entrypoint="python3")
 
 
+def cmd_forward() -> int:
+    research = load_research()
+    path = RESEARCH_DIR / "configs" / "forward.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    return compose_run(
+        ["-m", "research.forward_recorder", "--out", container_path(RESEARCH_DIR / "forward")],
+        path, entrypoint="python3")
+
+
+def cmd_forward_report(loop: bool) -> int:
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(ROOT)
+    command = [sys.executable, "-m", "research.forward_report", "--root", str(RESEARCH_DIR)]
+    if loop:
+        command.append("--loop")
+    return subprocess.call(command, env=env)
+
+
 def cmd_tape() -> int:
     research = load_research()
     path = RESEARCH_DIR / "configs" / "tape.json"
@@ -708,6 +726,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("replicate", help="iteration 22: one 24h flow replication, no holdout")
     sub.add_parser("depth", help="iteration 22: five one-percent depth cells, no holdout")
     sub.add_parser("tape", help="record public trades and liquidations, read-only")
+    sub.add_parser("forward", help="iteration 23: public forward collector, no orders")
+    report = sub.add_parser("forward-report", help="iteration 23: daily paper and collection snapshot, no scoring")
+    report.add_argument("--loop", action="store_true")
     sub.add_parser("schemes", help="joins of the two surviving signals with fee and funding")
     tune = sub.add_parser("tune", help="percent targets and a 1% stake on the pace signals")
     tune.add_argument("--holdout", help="the configuration chosen in the earlier run")
@@ -781,6 +802,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_depth()
     if args.command == "tape":
         return cmd_tape()
+    if args.command == "forward":
+        return cmd_forward()
+    if args.command == "forward-report":
+        return cmd_forward_report(args.loop)
     if args.command == "schemes":
         return cmd_schemes()
     if args.command == "tune":

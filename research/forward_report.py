@@ -1,0 +1,245 @@
+"""Daily snapshot of paper books and the forward collector.
+
+Counts only. Forward prices are not averaged, and no hypothesis is scored.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import shutil
+import subprocess
+import time
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from research.forward_rules import HORIZONS, READY_DAYS, READY_EVENTS
+
+DUBAI = ZoneInfo("Asia/Dubai")
+FEE = 0.00055
+CAPITAL = 1000.0
+STOP = 0.20
+
+
+def _load(path: Path) -> dict | None:
+    if not path.exists():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _trades(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    with path.open(encoding="utf-8") as handle:
+        return list(csv.DictReader(handle))
+
+
+def paper_section(root: Path, mids: dict) -> dict:
+    books = {}
+    for name in ("vah", "squeeze"):
+        folder = root / "paper" / name
+        state = _load(folder / "state.json") or {}
+        closed = _trades(folder / "trades.csv")
+        fees = sum(float(row["notional"]) * 2 * FEE for row in closed)
+        funding = sum(float(row["notional"]) * float(row.get("funding") or 0) for row in closed)
+        realized = sum(float(row["pnl"]) for row in closed)
+        open_rows = []
+        unrealized = 0.0
+        marked = True
+        for trade in state.get("open") or []:
+            mid = mids.get(trade["symbol"])
+            if mid is None:
+                marked = False
+                open_rows.append({"symbol": trade["symbol"], "mark": None})
+                continue
+            side = int(trade.get("direction") or 1)
+            price = side * (float(mid) / float(trade["entry_price"]) - 1)
+            unrealized += float(trade["notional"]) * price
+            open_rows.append({"symbol": trade["symbol"], "entry": trade["entry_price"], "mark": mid,
+                              "price_pnl": float(trade["notional"]) * price})
+        equity = state.get("equity")
+        books[name] = {
+            "started": state.get("started"),
+            "last_hour": state.get("last_hour"),
+            "stopped": state.get("stopped"),
+            "equity": equity,
+            "peak": state.get("peak"),
+            "signals": len(closed) + len(state.get("open") or []),
+            "closed": len(closed),
+            "open": len(state.get("open") or []),
+            "realized_pnl": realized,
+            "fees_booked": fees,
+            "funding_cashflow": funding,
+            "unrealized_price_pnl": None if not marked else unrealized,
+            "open_detail": open_rows,
+            "drawdown_vs_capital": None if equity is None or not state.get("peak") else (equity - state["peak"]) / CAPITAL,
+            "stop_drawdown": STOP,
+        }
+    return books
+
+
+def count_lines(folder: Path) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    if not folder.exists():
+        return counts
+    for path in sorted(folder.glob("*.jsonl")):
+        counts[path.name] = sum(1 for _ in path.open(encoding="utf-8"))
+    return counts
+
+
+def resources() -> dict:
+    usage = shutil.disk_usage("/")
+    mem = {}
+    meminfo = Path("/proc/meminfo")
+    if meminfo.exists():
+        for line in meminfo.read_text(encoding="utf-8").splitlines():
+            key, _, rest = line.partition(":")
+            if key in ("MemTotal", "MemAvailable"):
+                mem[key] = int(rest.strip().split()[0]) / 1024 / 1024
+    docker = None
+    try:
+        completed = subprocess.run(
+            ["docker", "stats", "--no-stream", "--format", "{{.Name}} {{.CPUPerc}} {{.MemUsage}}"],
+            check=False, capture_output=True, text=True, timeout=20,
+        )
+        docker = completed.stdout.strip().splitlines()
+    except (OSError, subprocess.TimeoutExpired):
+        docker = None
+    return {
+        "disk_free_gb": round(usage.free / 1024 ** 3, 1),
+        "disk_used_gb": round(usage.used / 1024 ** 3, 1),
+        "mem_available_gb": None if "MemAvailable" not in mem else round(mem["MemAvailable"], 2),
+        "docker": docker,
+    }
+
+
+def build(root: Path) -> dict:
+    status = _load(root / "forward" / "status.json") or {}
+    mids = status.get("mids") or {}
+    books = paper_section(root, mids)
+    outcomes = status.get("outcomes") or {}
+    progress = {
+        name: {
+            "outcomes": outcomes.get(name, 0),
+            "need": READY_EVENTS,
+            "horizon_seconds": HORIZONS[name],
+            "ready": name in set(status.get("ready") or []),
+        }
+        for name in HORIZONS
+    }
+    return {
+        "generated_at": datetime.now(DUBAI).isoformat(),
+        "profitability_evaluated": False,
+        "ready_days": READY_DAYS,
+        "ready_events": READY_EVENTS,
+        "paper": books,
+        "hypotheses": progress,
+        "quality": {
+            "reconnects": status.get("reconnects"),
+            "messages": status.get("messages"),
+            "duplicate_trade_ids": status.get("duplicate_trade_ids"),
+            "trade_gaps_or_reversals": status.get("trade_gaps_or_reversals"),
+            "lag_ms": status.get("lag_ms"),
+            "book_resets": status.get("book_resets"),
+            "coverage": status.get("coverage"),
+            "rss_mb": status.get("rss_mb"),
+            "socket_open_is_not_completeness": True,
+        },
+        "files": {
+            "signals": count_lines(root / "forward" / "signals"),
+            "outcomes": count_lines(root / "forward" / "outcomes"),
+            "trades": count_lines(root / "forward" / "trades"),
+        },
+        "resources": resources(),
+        "ready": status.get("ready") or [],
+    }
+
+
+def render(report: dict) -> str:
+    lines = [
+        f"# Снимок сбора, {report['generated_at']}",
+        "",
+        "Прибыльность гипотез не считается. Готовность — это срок и число наблюдений, не результат.",
+        "",
+    ]
+    if report["ready"]:
+        lines.append("Готовы к заранее записанному тесту, без оценки доходности: " + ", ".join(report["ready"]))
+        lines.append("")
+    lines.append("## Бумага")
+    lines.append("")
+    for name, book in report["paper"].items():
+        lines.append(
+            f"- {name}: сигналов {book['signals']}, закрыто {book['closed']}, открыто {book['open']}, "
+            f"equity {book['equity']}, реализовано {book['realized_pnl']}, "
+            f"нереализованная цена {book['unrealized_price_pnl']}, "
+            f"комиссии {book['fees_booked']}, funding {book['funding_cashflow']}, "
+            f"просадка к 1000 {book['drawdown_vs_capital']}, стоп {book['stop_drawdown']}, "
+            f"последний бар {book['last_hour']}, остановлен {book['stopped']}"
+        )
+    lines.extend(["", "## Гипотезы", ""])
+    for name, item in report["hypotheses"].items():
+        lines.append(f"- {name}: наблюдений {item['outcomes']} из {item['need']}, горизонт {item['horizon_seconds']} с")
+    quality = report["quality"]
+    lines.extend([
+        "",
+        "## Качество",
+        "",
+        f"- Переподключения: {quality['reconnects']}",
+        f"- Сообщения: {quality['messages']}",
+        f"- Повторы id сделок: {quality['duplicate_trade_ids']}",
+        f"- Разрывы или шаги времени назад: {quality['trade_gaps_or_reversals']}",
+        f"- Задержка, мс: {quality['lag_ms']}",
+        f"- Сбросы стакана: {quality['book_resets']}",
+        f"- RSS коллектора, МБ: {quality['rss_mb']}",
+        "- Открытый сокет не доказывает, что события не терялись.",
+        "",
+        "## Ресурсы",
+        "",
+        f"- Диск свободен, ГБ: {report['resources']['disk_free_gb']}",
+        f"- Память доступна, ГБ: {report['resources']['mem_available_gb']}",
+        "",
+    ])
+    return "\n".join(lines)
+
+
+def write(root: Path, daily: bool) -> Path:
+    report = build(root)
+    folder = root / "forward" / "reports"
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(DUBAI).strftime("%Y-%m-%d")
+    name = f"{stamp}.md" if daily else "latest.md"
+    path = folder / name
+    text = render(report)
+    path.write_text(text, encoding="utf-8")
+    (folder / "latest.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+    if not daily:
+        (folder / "latest.md").write_text(text, encoding="utf-8")
+    return path
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Write the forward daily report. No scoring.")
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--loop", action="store_true")
+    parser.add_argument("--daily", action="store_true")
+    args = parser.parse_args(argv)
+    if not args.loop:
+        path = write(args.root, args.daily)
+        print(path)
+        return 0
+    last_daily = None
+    while True:
+        now = datetime.now(DUBAI)
+        stamp = now.strftime("%Y-%m-%d")
+        if now.hour == 0 and now.minute >= 5 and last_daily != stamp:
+            write(args.root, daily=True)
+            last_daily = stamp
+        else:
+            write(args.root, daily=False)
+        time.sleep(900)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
