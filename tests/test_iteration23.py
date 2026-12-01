@@ -1,16 +1,27 @@
 import json
+import os
+import subprocess
+import sys
+import threading
+from datetime import UTC, datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
+from research.forward_archive import archive_file, check_manifest, restore_file
 from research.forward_recorder import Recorder
-from research.forward_report import paper_section, render
+from research.forward_report import disk_forecast, paper_section, render
 from research.forward_rules import (
     SymbolState,
     apply_levels,
     depth_notionals,
+    execution_fill,
     microprice,
     note_prices,
     pressure_sign,
     ready,
 )
+from research.lab_keep import acquire_keeper, notify, record_alert, service_missing
+from research.paper_vah import Book
 
 
 def _book(state: SymbolState, bid: float, ask: float, bid_size: float = 20, ask_size: float = 1) -> None:
@@ -89,13 +100,16 @@ def test_fill_uses_the_next_second_not_the_signal_second(tmp_path):
         "hypothesis": "microprice_deviation", "symbol": "BTCUSDT", "signal_second": 1,
         "direction": 1, "ref_second": 2, "due_second": 4, "extra": {},
     })
-    recorder.states["BTCUSDT"].on_bbo(100, 100.01, 1, 1)
+    recorder.states["BTCUSDT"].on_bbo(100, 100.01, 1, 1, received_ms=2000)
     recorder.flush(2)
-    recorder.states["BTCUSDT"].on_bbo(110, 110.01, 1, 1)
+    recorder.states["BTCUSDT"].on_bbo(110, 110.01, 1, 1, received_ms=3000)
     recorder.flush(3)
+    recorder.states["BTCUSDT"].on_bbo(110, 110.01, 1, 1, received_ms=4000)
     recorder.flush(4)
     rows = [json.loads(line) for line in (tmp_path / "outcomes").glob("*.jsonl") for line in line.read_text().splitlines()]
     assert len(rows) == 1
+    assert rows[0]["ref_bid"] == 100
+    assert rows[0]["out_bid"] == 110
     assert rows[0]["ref_mid"] < 101
     assert rows[0]["out_mid"] > 109
     assert "net" not in rows[0]
@@ -111,9 +125,12 @@ def test_invalid_side_is_counted_and_sell_pressure_is_positive():
 
 
 def test_readiness_needs_both_the_count_and_the_calendar():
-    assert ready(0, 13 * 86400, 300) is False
-    assert ready(0, 14 * 86400, 299) is False
-    assert ready(0, 14 * 86400, 300) is True
+    assert ready(0, 13 * 86400, 300, "microprice_deviation") is False
+    assert ready(0, 14 * 86400, 299, "microprice_deviation") is False
+    assert ready(0, 14 * 86400, 300, "microprice_deviation") is True
+    assert ready(0, 14 * 86400, 300, "liquidation_cascade") is False
+    assert ready(0, 90 * 86400, 300, "liquidation_cascade") is True
+    assert ready(0, 90 * 86400, 300, "liquidation_exhaustion") is True
 
 
 def test_report_counts_paper_and_does_not_score_hypotheses(tmp_path):
@@ -134,15 +151,26 @@ def test_report_counts_paper_and_does_not_score_hypotheses(tmp_path):
         "generated_at": "2026-11-30T17:00:00+04:00",
         "ready": [],
         "paper": books,
-        "hypotheses": {"book_imbalance": {"outcomes": 0, "need": 300, "horizon_seconds": 60}},
+        "hypotheses": {"book_imbalance": {"outcomes": 0, "buckets": 0, "need": 300,
+                                         "ready_days": 14, "horizon_seconds": 60}},
         "quality": {"reconnects": {}, "messages": {}, "duplicate_trade_ids": 0,
                     "trade_gaps_or_reversals": 0, "lag_ms": {}, "book_resets": {}, "rss_mb": 1},
         "resources": {"disk_free_gb": 1, "mem_available_gb": 1},
     })
     assert "не считается" in text
-    assert "book_imbalance: наблюдений 0 из 300" in text
+    assert "независимых вёдер 0 из 300" in text
     assert books["squeeze"]["unrealized_price_pnl"] < 0
     assert "mean" not in text
+
+
+def test_a_broken_signal_line_does_not_stop_the_restart(tmp_path):
+    day = datetime.now(UTC).strftime("%Y-%m-%d")
+    folder = tmp_path / "signals"
+    folder.mkdir()
+    line = json.dumps({"hypothesis": "microprice_deviation", "symbol": "BTCUSDT", "due_second": 50})
+    (folder / f"{day}.jsonl").write_bytes((line + "\n").encode() + b"\x00\x00\x00\n")
+    recorder = Recorder(tmp_path)
+    assert recorder.states["BTCUSDT"].suppress["microprice_deviation"] == 50
 
 
 def test_duplicate_trade_id_is_not_stored_twice(tmp_path):
@@ -160,8 +188,212 @@ def test_duplicate_trade_id_is_not_stored_twice(tmp_path):
 def test_a_gap_in_the_reference_second_is_not_a_zero_return():
     done, still = note_prices(
         [{"hypothesis": "x", "symbol": "BTCUSDT", "ref_second": 5, "due_second": 20}],
-        5, None, None, None,
+        5, {"bid": None, "ask": None, "age_ms": None},
     )
     assert still == []
     assert done[0]["gap"] is True
-    assert "out_mid" not in done[0]
+    assert "out_bid" not in done[0]
+
+
+def test_a_stale_quote_and_a_missed_second_are_not_fills():
+    stale, _ = note_prices(
+        [{"hypothesis": "x", "symbol": "BTCUSDT", "ref_second": 5, "due_second": 20}],
+        5, {"bid": 100, "ask": 100.1, "age_ms": 5000},
+    )
+    assert stale[0]["gap_reason"] == "stale"
+    missed, _ = note_prices(
+        [{"hypothesis": "x", "symbol": "BTCUSDT", "ref_second": 5, "due_second": 6,
+          "ref_bid": 100, "ref_ask": 100.1}],
+        9, {"bid": 130, "ask": 130.1, "age_ms": 100},
+    )
+    assert missed[0]["gap"] is True
+    assert missed[0].get("out_bid") is None
+
+
+def test_a_long_buys_the_ask_and_pays_the_fee():
+    fill = execution_fill(1, {
+        "signal_second": 0, "ref_bid": 100, "ref_ask": 101, "out_bid": 100, "out_ask": 101,
+        "ref_age_ms": 100, "out_age_ms": 100, "funding": 0.0001,
+        "next_funding": 10_000, "ref_second": 1, "due_second": 20,
+    })
+    assert fill["entry"] == 101
+    assert fill["exit"] == 100
+    assert fill["fee"] == 0.0011
+    assert fill["funding"] == 0
+    assert fill["net"] < 0
+    assert execution_fill(1, {"ref_bid": 100, "ref_ask": 101}) is None
+
+
+def test_funding_inside_the_hold_and_the_fill_waits_one_second():
+    quote = {
+        "signal_second": 0, "ref_second": 1, "due_second": 20,
+        "ref_bid": 100, "ref_ask": 101, "out_bid": 100, "out_ask": 101,
+        "ref_age_ms": 100, "out_age_ms": 100, "funding": 0.0001, "next_funding": 10,
+    }
+    long = execution_fill(1, quote)
+    short = execution_fill(-1, quote)
+    assert long["funding"] == -0.0001
+    assert short["funding"] == 0.0001
+    assert long["fee"] == short["fee"] == 0.0011
+    assert short["entry"] == 100
+    assert short["exit"] == 101
+    assert execution_fill(1, dict(quote, ref_second=0)) is None
+    assert execution_fill(1, dict(quote, out_age_ms=3001)) is None
+    assert execution_fill(1, dict(quote, funding=None)) is None
+
+
+def test_two_coins_in_one_bucket_are_one_observation(tmp_path):
+    recorder = Recorder(tmp_path)
+    for symbol in ("BTCUSDT", "ETHUSDT"):
+        recorder.pending.append({
+            "hypothesis": "microprice_deviation", "symbol": symbol, "signal_second": 1000,
+            "direction": 1, "ref_second": 1001, "due_second": 1002, "extra": {},
+        })
+    for second in (1001, 1002):
+        for symbol in ("BTCUSDT", "ETHUSDT"):
+            recorder.states[symbol].on_bbo(100, 100.01, 1, 1, received_ms=second * 1000)
+        recorder.flush(second)
+    assert recorder.outcomes["microprice_deviation"] == 2
+    assert len(recorder.buckets["microprice_deviation"]) == 1
+    assert ready(0, 14 * 86400, len(recorder.buckets["microprice_deviation"]), "microprice_deviation") is False
+
+
+def test_archive_restores_the_original_lines(tmp_path):
+    source = tmp_path / "2026-11-29.jsonl"
+    source.write_text('{"a":1}\n{"b":2}\n', encoding="utf-8")
+    dest = tmp_path / "archive" / "book" / "2026-11-29.parquet"
+    info = archive_file(source, dest)
+    assert info["rows"] == 2
+    source.unlink()
+    restored = tmp_path / "restored.jsonl"
+    assert restore_file(dest, restored, info["sha256"])["rows"] == 2
+    assert restored.read_text(encoding="utf-8") == '{"a":1}\n{"b":2}\n'
+    try:
+        restore_file(dest, tmp_path / "bad.jsonl", "0" * 64)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("a wrong hash was accepted")
+    assert not (tmp_path / "bad.jsonl").exists()
+    manifest = tmp_path / "archive" / "manifest.jsonl"
+    stored = dict(info)
+    stored["archive"] = "/freqtrade/user_data/research/archive/book/2026-11-29.parquet"
+    manifest.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    assert check_manifest(tmp_path)[0]["ok"] is True
+    stored["sha256"] = "0" * 64
+    manifest.write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    assert check_manifest(tmp_path)[0]["ok"] is False
+
+
+def test_an_id_older_than_the_saved_tail_is_still_a_duplicate(tmp_path):
+    day = datetime.now(UTC).strftime("%Y-%m-%d")
+    folder = tmp_path / "trades"
+    folder.mkdir()
+    path = folder / f"{day}.jsonl"
+    with path.open("w", encoding="utf-8") as handle:
+        handle.write(json.dumps({"id": "old-id", "s": "BTCUSDT"}) + "\n")
+        handle.write("x" * 9_000_000 + "\n")
+    message = {"topic": "publicTrade.BTCUSDT", "data": [
+        {"s": "BTCUSDT", "S": "Buy", "v": "1", "p": "100", "T": 1000, "i": "old-id"}]}
+    recorder = Recorder(tmp_path)
+    recorder.market(message, 2.0)
+    assert recorder.duplicates == 1
+    assert sum("old-id" in line for line in path.read_text(encoding="utf-8").splitlines()) == 1
+    path.write_text('{"id":"fresh"}\n', encoding="utf-8")
+    again = Recorder(tmp_path)
+    again.market(message, 3.0)
+    assert again.duplicates == 1
+
+
+def test_two_keepers_cannot_hold_the_lock(tmp_path):
+    path = tmp_path / "forward" / "keeper.pid"
+    held = acquire_keeper(path)
+    assert held is not None
+    env = os.environ.copy()
+    root = str(Path(__file__).resolve().parents[1])
+    env["PYTHONPATH"] = root + os.pathsep + env.get("PYTHONPATH", "")
+    code = (
+        "import sys\n"
+        "from pathlib import Path\n"
+        "from research.lab_keep import acquire_keeper\n"
+        "sys.exit(0 if acquire_keeper(Path(sys.argv[1])) is None else 1)\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code, str(path)], env=env, check=False)
+    assert result.returncode == 0
+    held.close()
+    again = acquire_keeper(path)
+    assert again is not None
+    again.close()
+
+
+def test_telegram_file_sends_disk_and_keeper_warnings(tmp_path, monkeypatch):
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
+    research = tmp_path / "research"
+    record_alert(research, "keeper", "Сторож остановил цикл: RuntimeError('x')")
+    record_alert(research, "keeper", "Сторож остановил цикл: RuntimeError('x')")
+    samples = research / "forward" / "disk_samples.jsonl"
+    samples.write_text('{"t":0,"bytes":0,"free":1000}\n{"t":86400,"bytes":100,"free":1000}\n', encoding="utf-8")
+    ready = research / "forward" / "ready.jsonl"
+    ready.write_text(json.dumps({"hypothesis": "microprice_deviation", "buckets": 300}) + "\n", encoding="utf-8")
+    seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            seen.append((self.path, self.rfile.read(length)))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, format, *args):
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        notify(research)
+        assert seen == []
+        assert (research / "forward" / "alerts.jsonl").read_text(encoding="utf-8").count("Сторож") == 1
+        assert "Диск" in (research / "forward" / "alerts.jsonl").read_text(encoding="utf-8")
+        state = json.loads((research / "forward" / "notify.json").read_text(encoding="utf-8"))
+        assert state["telegram"] == "not_configured"
+        assert state["ready"] == []
+        (research / "telegram.env").write_text(
+            "TELEGRAM_BOT_TOKEN=test-token\nTELEGRAM_CHAT_ID=42\n", encoding="utf-8")
+        monkeypatch.setattr(
+            "research.lab_keep.TELEGRAM_URL",
+            f"http://127.0.0.1:{server.server_address[1]}/bot{{token}}/sendMessage",
+        )
+        notify(research)
+    finally:
+        server.shutdown()
+    texts = [json.loads(body)["text"] for _, body in seen]
+    assert any(text.startswith("Сторож") for text in texts)
+    assert any(text.startswith("Диск") for text in texts)
+    assert any("Доходность не считалась" in text for text in texts)
+    assert all(json.loads(body)["chat_id"] == "42" for _, body in seen)
+    assert all(path.startswith("/bottest-token/sendMessage") for path, _ in seen)
+
+
+def test_disk_forecast_and_a_running_service_is_not_started_again():
+    forecast = disk_forecast([
+        {"t": 0, "bytes": 0, "free": 100 * 86400},
+        {"t": 86400, "bytes": 10, "free": 100 * 86400},
+    ])
+    assert forecast["days_remaining"] == 100 * 86400 / 10
+    assert service_missing(['["python3","-m","research.paper_vah","run","--strategy","vah"]'],
+                           ("research.paper_vah", '"vah"')) is False
+    assert service_missing(['["python3","-m","research.paper_vah","run","--strategy","squeeze"]'],
+                           ("research.paper_vah", '"vah"')) is True
+
+
+def test_a_restart_does_not_record_the_same_paper_exit_twice(tmp_path):
+    book = Book(tmp_path)
+    trade = {"symbol": "BTCUSDT", "entry_time": "2026-11-30 00:00:00+00:00", "exit_price": "100", "pnl": "1"}
+    book.record(trade)
+    book.record(trade)
+    again = Book(tmp_path)
+    again.record(trade)
+    assert len(book.trades_path.read_text(encoding="utf-8").splitlines()) == 2

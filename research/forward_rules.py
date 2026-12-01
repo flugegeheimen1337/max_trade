@@ -34,9 +34,14 @@ HORIZONS = {
 }
 READY_EVENTS = 300
 READY_DAYS = 14
-# Written for the later test. This module does not apply it.
+LIQUIDATION_READY_DAYS = 90
+LIQUIDATION_HYPOTHESES = ("liquidation_cascade", "liquidation_exhaustion")
+BUCKET_SECONDS = 300
+QUOTE_MAX_AGE_MS = 3000
+# Written for the later test. This module does not apply it to the live sample.
 FUTURE_T_MIN = 3.5
 TAKER = 0.00055
+STRESS_SIDE = 0.0002
 BPS = 10_000
 
 
@@ -106,6 +111,8 @@ class SymbolState:
         self.depth = depth
         self.bbo: tuple[float, float, float, float] | None = None
         self.bbo_fresh = False
+        self.bbo_received_ms: int | None = None
+        self.next_funding: int | None = None
         self.depth_now: tuple[float, float, float, float] | None = None
         self.depth_fresh = False
         self.mark: float | None = None
@@ -135,16 +142,18 @@ class SymbolState:
         self.fresh_bbo_seconds = 0
         self.invalid_sides = 0
 
-    def on_bbo(self, bid: float, ask: float, bid_size: float, ask_size: float) -> None:
+    def on_bbo(self, bid: float, ask: float, bid_size: float, ask_size: float, received_ms: int | None = None) -> None:
         if bid > 0 and ask > bid and bid_size >= 0 and ask_size >= 0:
             self.bbo = (bid, ask, bid_size, ask_size)
             self.bbo_fresh = True
+            if received_ms is not None:
+                self.bbo_received_ms = int(received_ms)
 
     def on_depth(self, notionals: tuple[float, float, float, float] | None) -> None:
         self.depth_now = notionals
         self.depth_fresh = notionals is not None
 
-    def on_ticker(self, mark, index, oi, funding) -> None:
+    def on_ticker(self, mark, index, oi, funding, next_funding=None) -> None:
         if mark is not None:
             self.mark = float(mark)
         if index is not None:
@@ -153,6 +162,8 @@ class SymbolState:
             self.oi = float(oi)
         if funding is not None:
             self.funding = float(funding)
+        if next_funding is not None:
+            self.next_funding = int(float(next_funding))
 
     def on_trade(self, side: str, notional: float) -> None:
         if side not in ("Buy", "Sell") or notional <= 0:
@@ -170,7 +181,8 @@ class SymbolState:
         self._thresholds(second)
         bid = ask = bid_size = ask_size = None
         mid = micro = spread = None
-        fresh = self.bbo_fresh and self.bbo is not None
+        age = None if self.bbo_received_ms is None else (second + 1) * 1000 - self.bbo_received_ms
+        fresh = self.bbo_fresh and self.bbo is not None and (age is None or 0 <= age <= QUOTE_MAX_AGE_MS)
         if self.bbo is not None:
             bid, ask, bid_size, ask_size = self.bbo
             mid = (bid + ask) / 2
@@ -188,6 +200,7 @@ class SymbolState:
             "bid50": None if depth is None else depth[2],
             "ask50": None if depth is None else depth[3],
             "mark": self.mark, "index": self.index, "oi": self.oi, "funding": self.funding,
+            "next_funding": self.next_funding, "age_ms": age,
         }
         self.trades = []
         self.liqs = []
@@ -346,34 +359,116 @@ class SymbolState:
         return self.oi / old - 1
 
 
-def note_prices(pending: list[dict], second: int, mid, spread, depth) -> tuple[list[dict], list[dict]]:
-    """Attach the post-signal mid. A missing reference is a gap, not a zero return."""
+def quote_usable(quote: dict) -> bool:
+    """A fill may use only a bid and ask that arrived after the signal and is not stale."""
+    bid = quote.get("bid")
+    ask = quote.get("ask")
+    age = quote.get("age_ms")
+    return bool(bid) and bool(ask) and bid > 0 and ask > bid and age is not None and 0 <= age <= QUOTE_MAX_AGE_MS
+
+
+def note_prices(pending: list[dict], second: int, quote: dict) -> tuple[list[dict], list[dict]]:
+    """Attach the next bid and ask. A stale or missed quote is a gap, not a zero return."""
+    usable = quote_usable(quote)
     done = []
     still = []
     for item in pending:
-        if item["ref_second"] == second and item.get("ref_mid") is None:
-            if mid is None:
-                item["gap"] = True
-                done.append(item)
-                continue
-            item["ref_mid"] = mid
-            item["ref_spread"] = spread
-            item["ref_depth"] = depth
         if item.get("gap"):
             done.append(item)
-        elif item["due_second"] == second and item.get("ref_mid") is not None:
-            item["out_mid"] = mid
-            item["out_spread"] = spread
-            item["out_depth"] = depth
-            item["gap"] = mid is None
-            done.append(item)
-        elif item["due_second"] < second and item.get("ref_mid") is None:
+            continue
+        if item["ref_second"] == second and item.get("ref_bid") is None:
+            if not usable:
+                item["gap"] = True
+                item["gap_reason"] = "stale"
+                done.append(item)
+                continue
+            item["ref_bid"] = quote["bid"]
+            item["ref_ask"] = quote["ask"]
+            item["ref_mid"] = quote.get("mid")
+            item["ref_spread"] = quote.get("spread")
+            item["ref_depth"] = quote.get("depth")
+            item["ref_age_ms"] = quote.get("age_ms")
+            item["funding"] = quote.get("funding")
+            item["next_funding"] = quote.get("next_funding")
+        if item["due_second"] < second or (item["due_second"] == second and item.get("ref_bid") is None):
             item["gap"] = True
+            item["gap_reason"] = item.get("gap_reason") or "missed"
             done.append(item)
-        else:
-            still.append(item)
+            continue
+        if item["due_second"] == second:
+            if not usable:
+                item["gap"] = True
+                item["gap_reason"] = "stale"
+            else:
+                item["out_bid"] = quote["bid"]
+                item["out_ask"] = quote["ask"]
+                item["out_mid"] = quote.get("mid")
+                item["out_spread"] = quote.get("spread")
+                item["out_depth"] = quote.get("depth")
+                item["out_age_ms"] = quote.get("age_ms")
+                item["gap"] = False
+            done.append(item)
+            continue
+        still.append(item)
     return done, still
 
 
-def ready(started_second: int, now_second: int, outcomes: int) -> bool:
-    return outcomes >= READY_EVENTS and now_second - started_second >= READY_DAYS * 86400
+def execution_fill(direction: int, quote: dict) -> dict | None:
+    """Future fill. Not called on the live sample.
+
+    A long buys the ask and sells the bid. A short does the opposite. The spread
+    is the slippage. Fee is the public taker rate twice. Funding is charged only
+    when the stored funding timestamp falls inside the hold. The reference quote
+    is the second after the signal. A missing, early, or stale quote is not a trade.
+    """
+    if direction == 0:
+        return None
+    entry_bid = quote.get("ref_bid")
+    entry_ask = quote.get("ref_ask")
+    exit_bid = quote.get("out_bid")
+    exit_ask = quote.get("out_ask")
+    if None in (entry_bid, entry_ask, exit_bid, exit_ask):
+        return None
+    for age_key in ("ref_age_ms", "out_age_ms"):
+        age = quote.get(age_key)
+        if age is None or age > QUOTE_MAX_AGE_MS or age < 0:
+            return None
+    signal_second = quote.get("signal_second")
+    ref_second = quote.get("ref_second")
+    due_second = quote.get("due_second")
+    if None in (signal_second, ref_second, due_second):
+        return None
+    if int(ref_second) <= int(signal_second) or int(due_second) < int(ref_second):
+        return None
+    if direction > 0:
+        entry, exit_price = entry_ask, exit_bid
+        gross = exit_price / entry - 1
+    else:
+        entry, exit_price = entry_bid, exit_ask
+        gross = (entry - exit_price) / entry
+    if entry <= 0:
+        return None
+    funding_due = quote.get("next_funding")
+    if funding_due is None:
+        return None
+    if ref_second <= int(funding_due) <= due_second:
+        if quote.get("funding") is None:
+            return None
+        funding_cash = -direction * float(quote["funding"])
+    else:
+        funding_cash = 0.0
+    fee = 2 * TAKER
+    net = gross + funding_cash - fee
+    return {
+        "entry": entry, "exit": exit_price, "gross": gross, "funding": funding_cash,
+        "fee": fee, "net": net, "stress": net - 2 * STRESS_SIDE,
+    }
+
+
+def ready_days(name: str) -> int:
+    return LIQUIDATION_READY_DAYS if name in LIQUIDATION_HYPOTHESES else READY_DAYS
+
+
+def ready(started_second: int, now_second: int, buckets: int, name: str) -> bool:
+    """300 is a count of 5-minute buckets, not a count of raw prints."""
+    return buckets >= READY_EVENTS and now_second - started_second >= ready_days(name) * 86400

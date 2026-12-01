@@ -121,6 +121,16 @@ class Book:
         self.state_path.write_text(json.dumps(self.state, indent=1) + "\n", encoding="utf-8")
 
     def record(self, trade: dict) -> None:
+        key = (str(trade.get("symbol")), str(trade.get("entry_time")), str(trade.get("exit_price")))
+        if not hasattr(self, "_seen"):
+            self._seen: set[tuple[str, str, str]] = set()
+            if self.trades_path.exists():
+                with self.trades_path.open(encoding="utf-8") as handle:
+                    for row in csv.DictReader(handle):
+                        self._seen.add((row.get("symbol", ""), row.get("entry_time", ""), row.get("exit_price", "")))
+        if key in self._seen:
+            return
+        self._seen.add(key)
         new = not self.trades_path.exists()
         with self.trades_path.open("a", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, fieldnames=list(trade))

@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from research.forward_rules import HORIZONS, READY_DAYS, READY_EVENTS
+from research.forward_rules import HORIZONS, READY_EVENTS, ready_days
 
 DUBAI = ZoneInfo("Asia/Dubai")
 FEE = 0.00055
@@ -36,15 +36,33 @@ def _trades(path: Path) -> list[dict]:
         return list(csv.DictReader(handle))
 
 
+def disk_forecast(samples: list[dict]) -> dict | None:
+    if len(samples) < 2:
+        return None
+    first, last = samples[0], samples[-1]
+    elapsed = last["t"] - first["t"]
+    growth = last["bytes"] - first["bytes"]
+    if elapsed < 3600 or growth <= 0:
+        return None
+    per_day = growth / elapsed * 86400
+    return {
+        "per_day_gb": per_day / 1024 ** 3,
+        "days_remaining": last["free"] / per_day,
+        "free_gb": last["free"] / 1024 ** 3,
+    }
+
+
 def paper_section(root: Path, mids: dict) -> dict:
     books = {}
-    for name in ("vah", "squeeze"):
-        folder = root / "paper" / name
+    paper = root / "paper"
+    names = sorted(path.parent.name for path in paper.glob("*/state.json")) if paper.exists() else []
+    for name in names:
+        folder = paper / name
         state = _load(folder / "state.json") or {}
         closed = _trades(folder / "trades.csv")
-        fees = sum(float(row["notional"]) * 2 * FEE for row in closed)
-        funding = sum(float(row["notional"]) * float(row.get("funding") or 0) for row in closed)
-        realized = sum(float(row["pnl"]) for row in closed)
+        fees = sum(float(row["notional"]) * 2 * FEE for row in closed if row.get("notional"))
+        funding = sum(float(row["notional"]) * float(row.get("funding") or 0) for row in closed if row.get("notional"))
+        realized = sum(float(row["pnl"]) for row in closed if row.get("pnl"))
         open_rows = []
         unrealized = 0.0
         marked = True
@@ -75,7 +93,7 @@ def paper_section(root: Path, mids: dict) -> dict:
             "unrealized_price_pnl": None if not marked else unrealized,
             "open_detail": open_rows,
             "drawdown_vs_capital": None if equity is None or not state.get("peak") else (equity - state["peak"]) / CAPITAL,
-            "stop_drawdown": STOP,
+            "stop_drawdown": STOP if name in ("vah", "squeeze") else None,
         }
     return books
 
@@ -120,10 +138,17 @@ def build(root: Path) -> dict:
     mids = status.get("mids") or {}
     books = paper_section(root, mids)
     outcomes = status.get("outcomes") or {}
+    buckets = status.get("buckets") or {}
+    samples = []
+    sample_path = root / "forward" / "disk_samples.jsonl"
+    if sample_path.exists():
+        samples = [json.loads(line) for line in sample_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     progress = {
         name: {
             "outcomes": outcomes.get(name, 0),
+            "buckets": buckets.get(name, 0),
             "need": READY_EVENTS,
+            "ready_days": ready_days(name),
             "horizon_seconds": HORIZONS[name],
             "ready": name in set(status.get("ready") or []),
         }
@@ -132,8 +157,8 @@ def build(root: Path) -> dict:
     return {
         "generated_at": datetime.now(DUBAI).isoformat(),
         "profitability_evaluated": False,
-        "ready_days": READY_DAYS,
         "ready_events": READY_EVENTS,
+        "ready_counts_buckets": True,
         "paper": books,
         "hypotheses": progress,
         "quality": {
@@ -145,6 +170,9 @@ def build(root: Path) -> dict:
             "book_resets": status.get("book_resets"),
             "coverage": status.get("coverage"),
             "rss_mb": status.get("rss_mb"),
+            "socket_stalls": status.get("socket_stalls"),
+            "late_seconds": status.get("late_seconds"),
+            "quote_gaps": status.get("quote_gaps"),
             "socket_open_is_not_completeness": True,
         },
         "files": {
@@ -153,6 +181,7 @@ def build(root: Path) -> dict:
             "trades": count_lines(root / "forward" / "trades"),
         },
         "resources": resources(),
+        "disk_forecast": disk_forecast(samples[-48:]),
         "ready": status.get("ready") or [],
     }
 
@@ -180,7 +209,10 @@ def render(report: dict) -> str:
         )
     lines.extend(["", "## Гипотезы", ""])
     for name, item in report["hypotheses"].items():
-        lines.append(f"- {name}: наблюдений {item['outcomes']} из {item['need']}, горизонт {item['horizon_seconds']} с")
+        lines.append(
+            f"- {name}: сырых {item['outcomes']}, независимых вёдер {item['buckets']} из {item['need']}, "
+            f"срок {item['ready_days']} суток, горизонт {item['horizon_seconds']} с"
+        )
     quality = report["quality"]
     lines.extend([
         "",
@@ -193,12 +225,16 @@ def render(report: dict) -> str:
         f"- Задержка, мс: {quality['lag_ms']}",
         f"- Сбросы стакана: {quality['book_resets']}",
         f"- RSS коллектора, МБ: {quality['rss_mb']}",
+        f"- Тишина сокета: {quality.get('socket_stalls')}",
+        f"- Опоздавшие секунды: {quality.get('late_seconds')}",
+        f"- Пропуски котировки: {quality.get('quote_gaps')}",
         "- Открытый сокет не доказывает, что события не терялись.",
         "",
         "## Ресурсы",
         "",
         f"- Диск свободен, ГБ: {report['resources']['disk_free_gb']}",
         f"- Память доступна, ГБ: {report['resources']['mem_available_gb']}",
+        f"- Прогноз диска: {report.get('disk_forecast')}",
         "",
     ])
     return "\n".join(lines)
