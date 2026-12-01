@@ -438,7 +438,10 @@ class Recorder:
         for line in path.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
-            item = json.loads(line)
+            try:
+                item = json.loads(line)
+            except json.JSONDecodeError:
+                continue
             state = self.states.get(item.get("symbol"))
             if state is None:
                 continue

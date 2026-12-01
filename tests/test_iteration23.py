@@ -163,6 +163,16 @@ def test_report_counts_paper_and_does_not_score_hypotheses(tmp_path):
     assert "mean" not in text
 
 
+def test_a_broken_signal_line_does_not_stop_the_restart(tmp_path):
+    day = datetime.now(UTC).strftime("%Y-%m-%d")
+    folder = tmp_path / "signals"
+    folder.mkdir()
+    line = json.dumps({"hypothesis": "microprice_deviation", "symbol": "BTCUSDT", "due_second": 50})
+    (folder / f"{day}.jsonl").write_bytes((line + "\n").encode() + b"\x00\x00\x00\n")
+    recorder = Recorder(tmp_path)
+    assert recorder.states["BTCUSDT"].suppress["microprice_deviation"] == 50
+
+
 def test_duplicate_trade_id_is_not_stored_twice(tmp_path):
     recorder = Recorder(tmp_path)
     message = {"topic": "publicTrade.BTCUSDT", "data": [
