@@ -27,7 +27,9 @@ from research.forward_rules import (
     SymbolState,
     apply_levels,
     depth_notionals,
+    level1_update,
     note_prices,
+    quality_window_end,
     ready,
 )
 
@@ -37,7 +39,7 @@ HYPOTHESES = (
 )
 
 URL = "wss://stream.bybit.com/v5/public/linear"
-PERIOD = "iteration-24.2"
+PERIOD = "iteration-24.3"
 VOL_BINS = (("calm", 0.0001), ("1bp", 0.0005), ("5bp", 0.002), ("20bp", 10.0))
 
 
@@ -78,6 +80,8 @@ class Recorder:
         self.reconnects = {"market": 0, "bbo": 0, "depth": 0}
         self.messages = {"market": 0, "bbo": 0, "depth": 0}
         self.duplicates = 0
+        self.bbo_u: dict[str, int] = {}
+        self.bbo_same_update: dict[str, int] = {}
         self.gaps = 0
         self.late_seconds = 0
         self.stale_gaps = 0
@@ -121,6 +125,13 @@ class Recorder:
         level, symbol = parts[1], parts[2]
         data = _data(message)
         if level == "1" and symbol in self.states:
+            decision = level1_update(self.bbo_u.get(symbol), data.get("u"))
+            if decision == "ignore":
+                return
+            if decision == "same":
+                self.bbo_same_update[symbol] = self.bbo_same_update.get(symbol, 0) + 1
+            if data.get("u") is not None:
+                self.bbo_u[symbol] = int(data["u"])
             bids = data.get("b") or []
             asks = data.get("a") or []
             if bids and asks:
@@ -286,6 +297,7 @@ class Recorder:
                 "raw_outcomes": self.outcomes[name], "profitability": "not_evaluated",
                 "evaluation": "blocked_until_quality_audit",
                 "quality_period": PERIOD,
+                "quality_window_end": quality_window_end(),
             })
 
     def write_status(self) -> None:
@@ -306,6 +318,7 @@ class Recorder:
             "reconnects": self.reconnects,
             "messages": self.messages,
             "duplicate_trade_ids": self.duplicates,
+            "bbo_same_update": self.bbo_same_update,
             "trade_gaps_or_reversals": self.gaps,
             "socket_stalls": self.stalls,
             "late_seconds": self.late_seconds,
@@ -523,18 +536,34 @@ class Recorder:
 
     def _note_cover(self, symbol: str, second: int, cover: dict) -> None:
         hour = second // 3600
-        cell = self.hourly.setdefault(symbol, {}).setdefault(
-            hour, {"seconds": 0, "fresh": 0, "trade": 0, "liq": 0, "depth": 0})
+        cell = self.hourly.setdefault(symbol, {}).setdefault(hour, {
+            "seconds": 0, "fresh": 0, "trade": 0, "liq": 0, "depth": 0,
+            "liq_fresh": 0, "trade_fresh": 0, "spike": 0, "spike_fresh": 0,
+            "jump": 0, "jump_fresh": 0,
+        })
         cell["seconds"] += 1
-        if cover.get("fresh"):
+        fresh = bool(cover.get("fresh"))
+        if fresh:
             cell["fresh"] += 1
         if cover.get("trade"):
             cell["trade"] += 1
+            if fresh:
+                cell["trade_fresh"] += 1
         if cover.get("liq"):
             cell["liq"] += 1
+            if fresh:
+                cell["liq_fresh"] += 1
+        if cover.get("spike"):
+            cell["spike"] += 1
+            if fresh:
+                cell["spike_fresh"] += 1
         if cover.get("depth"):
             cell["depth"] += 1
         move = cover.get("move")
+        if move is not None and move >= 0.0005:
+            cell["jump"] += 1
+            if fresh:
+                cell["jump_fresh"] += 1
         groups = self.volatility.get(symbol)
         if groups is None or move is None:
             return
@@ -555,7 +584,7 @@ class Recorder:
                        for symbol, hours in self.hourly.items()},
             "volatility": self.volatility,
         }
-        (folder / f"hourly-{day}.json").write_text(json.dumps(payload) + "\n", encoding="utf-8")
+        (folder / f"hourly-{day}-{PERIOD}.json").write_text(json.dumps(payload) + "\n", encoding="utf-8")
 
     def _mark_period(self) -> None:
         path = self.out / "quality_periods.jsonl"
@@ -574,7 +603,7 @@ class Recorder:
                 "started": int(time.time()),
                 "hypothesis_clock": self.started,
                 "freshness_ms": 3000,
-                "note": "a quote is stored only on its receipt second; a later quote does not fill an earlier second",
+                "note": "same orderbook.1 update id refreshes the quote and is not a trade duplicate; this period is not merged with earlier ones",
             }) + "\n")
 
 

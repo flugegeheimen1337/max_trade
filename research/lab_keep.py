@@ -20,6 +20,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from research.forward_report import disk_forecast, write
+from research.quality_horizon import register_window, write_if_due
 
 DUBAI = ZoneInfo("Asia/Dubai")
 TELEGRAM_URL = "https://api.telegram.org/bot{token}/sendMessage"
@@ -30,6 +31,7 @@ SERVICES = (
     ("tape", ("research.tape_recorder",), ("tape", "--detach")),
     ("book", ("research.book_recorder",), ("book", "--detach")),
     ("forward", ("research.forward_recorder",), ("forward", "--detach")),
+    ("marks", ("research.mark_quotes",), ("marks", "--detach")),
 )
 
 
@@ -212,7 +214,8 @@ def notify(research: Path) -> None:
                 continue
             message = (f"Гипотеза {name} достигла критерия готовности: "
                        f"{item.get('buckets')} независимых 5-минутных вёдер. Доходность не считалась. "
-                       "Число вёдер не разрешает оценку: сначала сверка качества данных с протоколом.")
+                       "Число вёдер не разрешает оценку: сначала сверка качества данных с протоколом. "
+                       "Отдельное 14-суточное окно качества идёт с запуска iteration-24.2.")
             if send_telegram(*credentials, message):
                 sent.add(name)
     state["ready"] = sorted(sent)
@@ -247,6 +250,8 @@ def once(root: Path) -> None:
     ensure_services(root)
     sample_disk(research)
     archive_once(root, research)
+    register_window(research)
+    write_if_due(research, int(time.time()))
     write(research, daily=False)
     notify(research)
 

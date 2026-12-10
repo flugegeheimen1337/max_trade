@@ -464,3 +464,122 @@ def test_bbo_topics_are_separate_from_depth():
     assert all(not item.startswith("orderbook.") for item in market)
     assert len(DEPTH_SYMBOLS) == 10
     assert len(UNIVERSE) == 40
+
+
+def test_repeated_level1_snapshot_confirms_the_book(tmp_path):
+    recorder = Recorder(tmp_path)
+    first = {"topic": "orderbook.1.BTCUSDT", "type": "snapshot", "ts": 1000,
+             "data": {"s": "BTCUSDT", "b": [["100", "1"]], "a": [["101", "1"]], "u": 50}}
+    recorder.book(first, 1.0)
+    recorder.book({"topic": "orderbook.1.BTCUSDT", "type": "snapshot", "ts": 4000,
+                   "data": {"s": "BTCUSDT", "b": [["100", "2"]], "a": [["101", "2"]], "u": 50}}, 4.0)
+    assert recorder.bbo_same_update["BTCUSDT"] == 1
+    assert recorder.duplicates == 0
+    assert recorder.books["BTCUSDT"]["sequence_gaps"] == 0
+    own, _ = recorder.states["BTCUSDT"].close_second(1)
+    assert own["bid"] == 100
+    again, _ = recorder.states["BTCUSDT"].close_second(4)
+    assert again["fresh"] is True
+    assert again["bid_size"] == 2
+    recorder.book({"topic": "orderbook.1.BTCUSDT", "type": "snapshot", "ts": 5000,
+                   "data": {"s": "BTCUSDT", "b": [["90", "1"]], "a": [["91", "1"]], "u": 40}}, 5.0)
+    missed, _ = recorder.states["BTCUSDT"].close_second(5)
+    assert missed["bid"] is None
+    recorder.book({"topic": "orderbook.1.BTCUSDT", "type": "snapshot", "ts": 6000,
+                   "data": {"s": "BTCUSDT", "b": [["110", "1"]], "a": [["111", "1"]], "u": 1}}, 6.0)
+    restarted, _ = recorder.states["BTCUSDT"].close_second(6)
+    assert restarted["bid"] == 110
+
+
+def test_mark_quote_same_update_is_not_a_trade(tmp_path):
+    from research.mark_quotes import apply_mark, open_symbols
+    paper = tmp_path / "paper" / "squeeze"
+    paper.mkdir(parents=True)
+    (paper / "state.json").write_text(json.dumps({
+        "open": [{"symbol": "ARIAUSDT", "direction": -1, "entry_price": 1, "notional": 50}],
+    }), encoding="utf-8")
+    assert open_symbols(tmp_path) == ["ARIAUSDT"]
+    book = {}
+    message = {"type": "snapshot", "ts": 10, "data": {"s": "ARIAUSDT", "b": [["1", "2"]], "a": [["1.1", "2"]], "u": 7}}
+    assert apply_mark(book, message, 10.0) == "apply"
+    assert apply_mark(book, message, 14.0) == "same"
+    assert book["same_update"] == 1
+    assert book["received_ms"] == 14000
+    assert apply_mark(book, {"data": {"s": "ARIAUSDT", "b": [["0.5", "1"]], "a": [["0.6", "1"]], "u": 3}}, 15.0) == "ignore"
+    assert book["bid"] == 1.0
+
+
+def test_open_book_splits_balance_mark_and_liquidation(tmp_path):
+    from research.forward_report import _entry_ms
+    folder = tmp_path / "paper" / "vah"
+    folder.mkdir(parents=True)
+    trade = {"symbol": "BTCUSDT", "entry_price": 100, "direction": 1, "notional": 50,
+             "entry_time": "2026-12-10 02:00:00+00:00"}
+    (folder / "state.json").write_text(json.dumps({"equity": 1000, "peak": 1000, "open": [trade]}), encoding="utf-8")
+    (folder / "trades.csv").write_text("notional,funding,pnl\n", encoding="utf-8")
+    now = 1_796_901_000_000
+    quotes = {"BTCUSDT": {"bid": 109, "ask": 111, "received_ms": now - 100}}
+    key = f"BTCUSDT:{_entry_ms(trade)}"
+    books = paper_section(tmp_path, {}, quotes=quotes, now_ms=now, funding_sums={key: 0.001})
+    book = books["vah"]
+    assert book["realized_balance"] == 1000
+    assert abs(book["unrealized_pnl"] - 5) < 1e-9
+    assert book["accrued_funding"] == -0.05
+    assert book["estimated_exit_fees"] == 0.0275
+    assert book["mark_to_market_equity"] == 1004.895
+    assert book["estimated_liquidation_value"] == 1004.395
+    stale = {"BTCUSDT": {"bid": 109, "ask": 111, "received_ms": now - 4000}}
+    blind = paper_section(tmp_path, {}, quotes=stale, now_ms=now, funding_sums={key: 0.001})
+    assert blind["vah"]["mark_to_market_equity"] is None
+    assert blind["vah"]["estimated_liquidation_value"] is None
+
+
+def test_clock_offset_parses_a_fast_host():
+    from research.clock_check import parse_tracking
+    sample = "\n".join([
+        "System time     : 0.120000000 seconds fast of NTP time",
+        "Last offset     : -0.010000000 seconds",
+        "RMS offset      : 0.013000000 seconds",
+        "Root delay      : 0.146000000 seconds",
+        "Leap status     : Normal",
+    ])
+    parsed = parse_tracking(sample)
+    assert parsed["system_fast_ms"] == 120
+    assert parsed["root_delay_ms"] == 146
+
+
+def test_quality_window_blocks_evaluation_after_the_original_sample():
+    from research.forward_rules import QUALITY_WINDOW_START, evaluation_block_reasons, quality_window_end
+    started = 1796046182
+    almost = quality_window_end() - 1
+    assert "quality_window" in evaluation_block_reasons(started, almost, 300, "book_imbalance", quality_ok=True)
+    done = evaluation_block_reasons(started, quality_window_end(), 300, "book_imbalance", quality_ok=False)
+    assert done == ["quality"]
+    assert evaluation_block_reasons(started, quality_window_end(), 300, "liquidation_cascade", quality_ok=True) == ["sample"]
+    assert QUALITY_WINDOW_START == 1796899089
+
+
+def test_horizon_reports_stay_separate_and_wait(tmp_path):
+    from research.quality_horizon import register_window, write_if_due
+    folder = tmp_path / "forward" / "quality"
+    folder.mkdir(parents=True)
+    (folder / "hourly-2026-12-10-iteration-24.2.json").write_text(json.dumps({
+        "period": "iteration-24.2",
+        "hourly": {"BTCUSDT": {"1": {"seconds": 10, "fresh": 10, "liq": 2, "liq_fresh": 2}}},
+    }), encoding="utf-8")
+    (folder / "hourly-2026-12-10-iteration-24.3.json").write_text(json.dumps({
+        "period": "iteration-24.3",
+        "hourly": {"BTCUSDT": {"1": {"seconds": 4, "fresh": 3, "jump": 1, "jump_fresh": 0}}},
+    }), encoding="utf-8")
+    (folder / "hourly-2026-12-10.json").write_text("{}", encoding="utf-8")
+    assert write_if_due(tmp_path, 1796899089 + 23 * 3600) == []
+    written = write_if_due(tmp_path, 1796899089 + 24 * 3600)
+    assert [path.name for path in written] == ["quality-24h.md"]
+    text = written[0].read_text(encoding="utf-8")
+    assert "iteration-24.2" in text
+    assert "iteration-24.3" in text
+    assert "не складываются" in text
+    assert write_if_due(tmp_path, 1796899089 + 24 * 3600) == []
+    window = json.loads(register_window(tmp_path).read_text(encoding="utf-8"))
+    assert window["datasets_merged"] is False
+    assert window["hypothesis_clock"] == 1796046182
