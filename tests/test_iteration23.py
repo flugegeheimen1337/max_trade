@@ -160,6 +160,7 @@ def test_report_counts_paper_and_does_not_score_hypotheses(tmp_path):
     assert "не считается" in text
     assert "независимых вёдер 0 из 300" in text
     assert books["squeeze"]["unrealized_price_pnl"] < 0
+    assert books["squeeze"]["equity_full"] < books["squeeze"]["equity"]
     assert "mean" not in text
 
 
@@ -373,6 +374,7 @@ def test_telegram_file_sends_disk_and_keeper_warnings(tmp_path, monkeypatch):
     assert any(text.startswith("Сторож") for text in texts)
     assert any(text.startswith("Диск") for text in texts)
     assert any("Доходность не считалась" in text for text in texts)
+    assert any("не разрешает оценку" in text for text in texts)
     assert all(json.loads(body)["chat_id"] == "42" for _, body in seen)
     assert all(path.startswith("/bottest-token/sendMessage") for path, _ in seen)
 
@@ -397,3 +399,68 @@ def test_a_restart_does_not_record_the_same_paper_exit_twice(tmp_path):
     again = Book(tmp_path)
     again.record(trade)
     assert len(book.trades_path.read_text(encoding="utf-8").splitlines()) == 2
+
+
+def test_a_later_quote_does_not_fill_an_earlier_second():
+    state = SymbolState("BTCUSDT", depth=False)
+    state.on_bbo(130, 130.1, 1, 1, received_ms=3154)
+    missed, _ = state.close_second(2)
+    assert missed["fresh"] is False
+    assert missed["bid"] is None
+    kept, _ = state.close_second(3)
+    assert kept["fresh"] is True
+    assert kept["bid"] == 130
+    state.on_bbo(100, 100.1, 1, 1, received_ms=4000)
+    state.on_bbo(140, 140.1, 1, 1, received_ms=5120)
+    own, _ = state.close_second(4)
+    assert own["fresh"] is True
+    assert own["bid"] == 100
+    nxt, _ = state.close_second(5)
+    assert nxt["bid"] == 140
+    empty, _ = state.close_second(6)
+    assert empty["fresh"] is False
+    assert empty["bid"] is None
+
+
+def test_squeeze_waits_for_the_four_hour_close():
+    from research.paper_vah import hours_due
+    quiet = hours_due("2026-12-10 08:00:00+00:00", datetime(2026, 12, 10, 10, 11, tzinfo=UTC), 4)
+    assert quiet == []
+    due = hours_due("2026-12-10 08:00:00+00:00", datetime(2026, 12, 10, 12, 1, tzinfo=UTC), 4)
+    assert [item.hour for item in due] == [12]
+
+
+def test_level50_gap_waits_for_the_next_snapshot(tmp_path):
+    recorder = Recorder(tmp_path)
+    snap = {"topic": "orderbook.50.BTCUSDT", "type": "snapshot", "ts": 1,
+            "data": {"s": "BTCUSDT", "b": [["100", "1"]], "a": [["101", "1"]], "u": 1}}
+    recorder.book(snap, 1.0)
+    recorder.book({"topic": "orderbook.50.BTCUSDT", "type": "delta", "ts": 2,
+                   "data": {"s": "BTCUSDT", "b": [["100", "2"]], "a": [], "u": 2}}, 2.0)
+    assert recorder.books["BTCUSDT"]["bids"][100.0] == 2
+    recorder.book({"topic": "orderbook.50.BTCUSDT", "type": "delta", "ts": 3,
+                   "data": {"s": "BTCUSDT", "b": [["100", "9"]], "a": [], "u": 4}}, 3.0)
+    assert recorder.books["BTCUSDT"]["ready"] is False
+    assert recorder.books["BTCUSDT"]["bids"] == {}
+    assert recorder.books["BTCUSDT"]["sequence_gaps"] == 1
+    recorder.book({"topic": "orderbook.50.BTCUSDT", "type": "delta", "ts": 4,
+                   "data": {"s": "BTCUSDT", "b": [["100", "3"]], "a": [], "u": 5}}, 4.0)
+    assert recorder.books["BTCUSDT"]["ready"] is False
+    recorder.book(snap, 5.0)
+    assert recorder.books["BTCUSDT"]["ready"] is True
+    assert recorder.books["BTCUSDT"]["bids"][100.0] == 1
+    recorder.book({"topic": "orderbook.1.BTCUSDT", "type": "snapshot", "ts": 6,
+                   "data": {"s": "BTCUSDT", "b": [["100", "1"]], "a": [["101", "1"]], "u": 50}}, 6.0)
+    assert recorder.states["BTCUSDT"].bbo[0] == 100
+    assert recorder.books["BTCUSDT"]["sequence_gaps"] == 1
+
+
+def test_bbo_topics_are_separate_from_depth():
+    from research.forward_recorder import _topics
+    from research.forward_rules import DEPTH_SYMBOLS, UNIVERSE
+    market, bbo, depth = _topics()
+    assert bbo == [f"orderbook.1.{symbol}" for symbol in UNIVERSE]
+    assert depth == [f"orderbook.50.{symbol}" for symbol in DEPTH_SYMBOLS]
+    assert all(not item.startswith("orderbook.") for item in market)
+    assert len(DEPTH_SYMBOLS) == 10
+    assert len(UNIVERSE) == 40
