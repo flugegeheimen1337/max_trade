@@ -439,6 +439,15 @@ def cmd_edge() -> int:
         path, entrypoint="python3")
 
 
+def cmd_marks(detach: bool = False) -> int:
+    research = load_research()
+    path = RESEARCH_DIR / "configs" / "forward.json"
+    write_json(path, render(research, ["BTC/USDT:USDT"], "1h", 1.0, research["fees"]["taker"]))
+    return compose_run(
+        ["-m", "research.mark_quotes", "--root", "/freqtrade/user_data/research"],
+        path, entrypoint="python3", detach=detach)
+
+
 def cmd_forward(detach: bool = False) -> int:
     research = load_research()
     path = RESEARCH_DIR / "configs" / "forward.json"
@@ -744,6 +753,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("depth", help="iteration 22: five one-percent depth cells, no holdout")
     tape = sub.add_parser("tape", help="record public trades and liquidations, read-only")
     tape.add_argument("--detach", action="store_true")
+    marks = sub.add_parser("marks", help="read-only quotes for open paper symbols, no orders")
+    marks.add_argument("--detach", action="store_true")
     forward = sub.add_parser("forward", help="iteration 23: public forward collector, no orders")
     forward.add_argument("--detach", action="store_true")
     archive = sub.add_parser("archive", help="archive finished collector days to zstd parquet")
@@ -826,6 +837,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_depth()
     if args.command == "tape":
         return cmd_tape(args.detach)
+    if args.command == "marks":
+        return cmd_marks(args.detach)
     if args.command == "forward":
         return cmd_forward(args.detach)
     if args.command == "archive":

@@ -211,6 +211,7 @@ class SymbolState:
         previous = self.mids[-1] if self.mids else None
         move = abs(mid / previous - 1) if previous and mid else None
         had_trade = bool(self.trades)
+        trade_notional = sum(size for _, size in self.trades)
         had_liq = bool(self.liqs)
         had_depth = self.depth_fresh
         signals = self._signals(second, mid, micro, spread, depth, fresh)
@@ -236,7 +237,8 @@ class SymbolState:
             self.fresh_bbo_seconds += 1
         self.last_cover = {
             "fresh": bool(fresh), "trade": had_trade, "liq": had_liq,
-            "depth": had_depth, "move": move,
+            "depth": had_depth, "move": move, "trade_notional": trade_notional,
+            "spike": self.trade_p99 is not None and trade_notional > self.trade_p99,
         }
         return row, signals
 
@@ -501,3 +503,43 @@ def ready_days(name: str) -> int:
 def ready(started_second: int, now_second: int, buckets: int, name: str) -> bool:
     """300 is a count of 5-minute buckets, not a count of raw prints."""
     return buckets >= READY_EVENTS and now_second - started_second >= ready_days(name) * 86400
+
+
+# The quote-second fix went live at this second. The 14-day quality window starts
+# here and does not move the hypothesis clock.
+QUALITY_WINDOW_START = 1796899089
+QUALITY_WINDOW_DAYS = 14
+
+
+def quality_window_end() -> int:
+    return QUALITY_WINDOW_START + QUALITY_WINDOW_DAYS * 86400
+
+
+def evaluation_block_reasons(started: int, now: int, buckets: int, name: str, *, quality_ok: bool) -> list[str]:
+    """Empty only when the original sample, the quality window, and a quality pass all hold."""
+    reasons = []
+    if not ready(started, now, buckets, name):
+        reasons.append("sample")
+    if now < quality_window_end():
+        reasons.append("quality_window")
+    if not quality_ok:
+        reasons.append("quality")
+    return reasons
+
+
+def level1_update(previous: int | None, update_id) -> str:
+    """How to treat one orderbook.1 snapshot.
+
+    Bybit repeats a level-1 snapshot with the same update id after three quiet
+    seconds. That repeat confirms the book. It is not a trade duplicate and it
+    is not a sequence gap. An older id is late and is ignored. u=1 is a restart
+    snapshot and replaces the book.
+    """
+    if update_id is None:
+        return "apply"
+    current = int(update_id)
+    if previous is None or current == 1 or current > previous:
+        return "apply"
+    if current == previous:
+        return "same"
+    return "ignore"

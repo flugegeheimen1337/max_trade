@@ -15,7 +15,10 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from research.clock_check import read_clock
 from research.forward_rules import HORIZONS, READY_EVENTS, ready_days
+from research.funding_accrual import funding_rate_sum
+from research.quality_horizon import quality_files, period_symbol_rows
 
 DUBAI = ZoneInfo("Asia/Dubai")
 FEE = 0.00055
@@ -52,7 +55,33 @@ def disk_forecast(samples: list[dict]) -> dict | None:
     }
 
 
-def paper_section(root: Path, mids: dict) -> dict:
+def fresh_quote(quotes: dict | None, symbol: str, now_ms: int | None) -> dict | None:
+    row = (quotes or {}).get(symbol) or {}
+    received = row.get("received_ms")
+    if received is None or now_ms is None:
+        return None
+    age = int(now_ms) - int(received)
+    if age < 0 or age > 3000:
+        return None
+    bid = row.get("bid")
+    ask = row.get("ask")
+    if not bid or not ask or float(ask) <= float(bid):
+        return None
+    return {"bid": float(bid), "ask": float(ask)}
+
+
+def _entry_ms(trade: dict) -> int | None:
+    raw = trade.get("entry_time")
+    if not raw:
+        return None
+    try:
+        return int(datetime.fromisoformat(str(raw)).timestamp() * 1000) + 1
+    except ValueError:
+        return None
+
+
+def paper_section(root: Path, mids: dict, quotes: dict | None = None, now_ms: int | None = None,
+                  funding_sums: dict | None = None) -> dict:
     books = {}
     paper = root / "paper"
     names = sorted(path.parent.name for path in paper.glob("*/state.json")) if paper.exists() else []
@@ -65,33 +94,66 @@ def paper_section(root: Path, mids: dict) -> dict:
         realized = sum(float(row["pnl"]) for row in closed if row.get("pnl"))
         open_rows = []
         unrealized = 0.0
+        taker = 0.0
+        accrued = 0.0
         marked = True
+        taker_marked = True
+        funding_known = True
         for trade in state.get("open") or []:
-            mid = mids.get(trade["symbol"])
-            if mid is None:
-                marked = False
-                open_rows.append({"symbol": trade["symbol"], "mark": None})
-                continue
+            symbol = trade["symbol"]
             side = int(trade.get("direction") or 1)
-            price = side * (float(mid) / float(trade["entry_price"]) - 1)
-            unrealized += float(trade["notional"]) * price
-            open_rows.append({"symbol": trade["symbol"], "entry": trade["entry_price"], "mark": mid,
-                              "price_pnl": float(trade["notional"]) * price})
+            notional = float(trade.get("notional") or 0)
+            entry = float(trade["entry_price"])
+            quote = fresh_quote(quotes, symbol, now_ms)
+            mid = (quote["bid"] + quote["ask"]) / 2 if quote else mids.get(symbol)
+            if mid is None or entry <= 0:
+                marked = False
+                open_rows.append({"symbol": symbol, "mark": None})
+            else:
+                price = side * (float(mid) / entry - 1)
+                unrealized += notional * price
+                open_rows.append({"symbol": symbol, "entry": trade["entry_price"], "mark": mid,
+                                  "price_pnl": notional * price})
+            if quote is None or entry <= 0:
+                taker_marked = False
+            else:
+                exit_price = quote["bid"] if side > 0 else quote["ask"]
+                taker += notional * side * (exit_price / entry - 1)
+            entry_ms = _entry_ms(trade)
+            paid = None if funding_sums is None or entry_ms is None else funding_sums.get(f"{symbol}:{entry_ms}")
+            if paid is None:
+                funding_known = False
+            else:
+                accrued += -side * float(paid) * notional
         equity = state.get("equity")
         open_notional = sum(float(trade.get("notional") or 0) for trade in state.get("open") or [])
         open_exit_fee = open_notional * 2 * FEE
+        exit_fees = open_notional * FEE
+        entry_fees = open_notional * FEE
         equity_full = None
+        mark_equity = None
+        liquidation = None
         if equity is not None and marked:
             equity_full = float(equity) + unrealized - open_exit_fee
+        if equity is not None and marked and funding_known:
+            mark_equity = float(equity) + unrealized + accrued - entry_fees - exit_fees
+        if equity is not None and taker_marked and funding_known:
+            liquidation = float(equity) + taker + accrued - entry_fees - exit_fees
         books[name] = {
             "started": state.get("started"),
             "last_hour": state.get("last_hour"),
             "bar_hours": _bar_hours(name),
             "stopped": state.get("stopped"),
             "equity": equity,
+            "realized_balance": equity,
             "equity_full": None if equity_full is None else round(equity_full, 4),
             "open_exit_fee": round(open_exit_fee, 4),
-            "open_funding": "not_included",
+            "estimated_exit_fees": round(exit_fees, 4),
+            "unbooked_entry_fees": round(entry_fees, 4),
+            "accrued_funding": None if not funding_known else round(accrued, 4),
+            "mark_to_market_equity": None if mark_equity is None else round(mark_equity, 4),
+            "estimated_liquidation_value": None if liquidation is None else round(liquidation, 4),
+            "open_funding": "not_included" if not funding_known else "accrued",
             "peak": state.get("peak"),
             "signals": len(closed) + len(state.get("open") or []),
             "closed": len(closed),
@@ -100,6 +162,7 @@ def paper_section(root: Path, mids: dict) -> dict:
             "fees_booked": fees,
             "funding_cashflow": funding,
             "unrealized_price_pnl": None if not marked else unrealized,
+            "unrealized_pnl": None if not marked else unrealized,
             "open_detail": open_rows,
             "drawdown_vs_capital": None if equity is None or not state.get("peak") else (equity - state["peak"]) / CAPITAL,
             "stop_drawdown": STOP if name in ("vah", "squeeze") else None,
@@ -148,10 +211,64 @@ def resources() -> dict:
     }
 
 
+def _funding_sums(root: Path) -> dict:
+    cache_path = root / "forward" / "funding_cache.json"
+    cache = _load(cache_path) or {}
+    now_ms = int(time.time() * 1000)
+    wanted = []
+    paper = root / "paper"
+    if paper.exists():
+        for path in paper.glob("*/state.json"):
+            state = _load(path) or {}
+            for trade in state.get("open") or []:
+                raw = trade.get("entry_time")
+                if not raw or not trade.get("symbol"):
+                    continue
+                try:
+                    entry_ms = int(datetime.fromisoformat(str(raw)).timestamp() * 1000) + 1
+                except ValueError:
+                    continue
+                wanted.append((str(trade["symbol"]), entry_ms))
+    sums = {}
+    for symbol, entry_ms in wanted:
+        key = f"{symbol}:{entry_ms}"
+        hit = cache.get(key) or {}
+        if hit.get("sum") is not None and now_ms - int(hit.get("t") or 0) < 900_000:
+            sums[key] = hit["sum"]
+            continue
+        total = funding_rate_sum(symbol, entry_ms, now_ms)
+        if total is None:
+            continue
+        cache[key] = {"t": now_ms, "sum": total}
+        sums[key] = total
+    if cache:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(cache) + "\n", encoding="utf-8")
+    return sums
+
+
+def _instrument_quality(root: Path) -> list[dict]:
+    folder = root / "forward" / "quality"
+    sections = []
+    for path in quality_files(folder):
+        payload = _load(path) or {}
+        sections.append({
+            "file": path.name,
+            "period": payload.get("period"),
+            "symbols": period_symbol_rows(payload),
+            "volatility": payload.get("volatility"),
+        })
+    return sections
+
+
 def build(root: Path) -> dict:
     status = _load(root / "forward" / "status.json") or {}
     mids = status.get("mids") or {}
-    books = paper_section(root, mids)
+    marks = _load(root / "forward" / "marks.json") or {}
+    books = paper_section(
+        root, mids, quotes=marks.get("symbols") or {}, now_ms=int(time.time() * 1000),
+        funding_sums=_funding_sums(root),
+    )
     outcomes = status.get("outcomes") or {}
     buckets = status.get("buckets") or {}
     samples = []
@@ -194,8 +311,11 @@ def build(root: Path) -> dict:
             "socket_stalls": status.get("socket_stalls"),
             "late_seconds": status.get("late_seconds"),
             "quote_gaps": status.get("quote_gaps"),
+            "bbo_same_update": status.get("bbo_same_update"),
+            "clock": read_clock(),
             "socket_open_is_not_completeness": True,
         },
+        "instruments": _instrument_quality(root),
         "files": {
             "signals": count_lines(root / "forward" / "signals"),
             "outcomes": count_lines(root / "forward" / "outcomes"),
@@ -225,11 +345,16 @@ def render(report: dict) -> str:
             schedule = ", шаг по закрытию 4h свечи (это расписание, не зависание)"
         lines.append(
             f"- {name}: сигналов {book['signals']}, закрыто {book['closed']}, открыто {book['open']}, "
-            f"equity {book['equity']}, полная equity {book.get('equity_full')} "
-            f"(учтены нереализованная цена и комиссия закрытия открытых; funding открытых не включён), "
-            f"реализовано {book['realized_pnl']}, "
-            f"нереализованная цена {book['unrealized_price_pnl']}, "
-            f"комиссии закрытых {book['fees_booked']}, комиссия выхода открытых {book.get('open_exit_fee')}, "
+            f"equity {book['equity']}, полная equity {book.get('equity_full')}, "
+            f"реализованный баланс {book.get('realized_balance')}, "
+            f"нереализованный PnL {book.get('unrealized_pnl')}, "
+            f"начисленный funding {book.get('accrued_funding')}, "
+            f"оценка комиссии выхода {book.get('estimated_exit_fees')}, "
+            f"ещё не списанная комиссия входа {book.get('unbooked_entry_fees')}, "
+            f"equity по рынку {book.get('mark_to_market_equity')}, "
+            f"оценка закрытия по bid/ask {book.get('estimated_liquidation_value')}, "
+            f"реализовано по закрытым {book['realized_pnl']}, "
+            f"комиссии закрытых {book['fees_booked']}, "
             f"funding закрытых {book['funding_cashflow']}, "
             f"просадка к 1000 {book['drawdown_vs_capital']}, стоп {book['stop_drawdown']}, "
             f"последний бар {book['last_hour']}{schedule}, остановлен {book['stopped']}"
@@ -259,8 +384,25 @@ def render(report: dict) -> str:
         f"- Тишина сокета: {quality.get('socket_stalls')}",
         f"- Опоздавшие секунды: {quality.get('late_seconds')}",
         f"- Пропуски котировки: {quality.get('quote_gaps')}",
+        f"- Повторы orderbook.1 с тем же update id: {quality.get('bbo_same_update')}",
+        f"- Часы хоста: {quality.get('clock')}",
         "- Открытый сокет не доказывает, что события не терялись.",
+        "- Повторный snapshot orderbook.1 с тем же update id подтверждает стакан и не считается повтором сделки.",
         "",
+    ])
+    for section in report.get("instruments") or []:
+        lines.append(f"## Инструменты, период {section.get('period')}, файл {section.get('file')}")
+        lines.append("")
+        lines.append("Доли этого файла не смешиваются с другим периодом.")
+        for row in section.get("symbols") or []:
+            lines.append(
+                f"- {row['symbol']}: секунд {row['seconds']}, свежих {row['fresh']}, "
+                f"ликвидаций {row['liq']} свежих {row['liq_fresh']}, "
+                f"скачков от 5 б.п. {row['jump']} свежих {row['jump_fresh']}, "
+                f"всплесков объёма {row['spike']} свежих {row['spike_fresh']}"
+            )
+        lines.append("")
+    lines.extend([
         "## Ресурсы",
         "",
         f"- Диск свободен, ГБ: {report['resources']['disk_free_gb']}",
