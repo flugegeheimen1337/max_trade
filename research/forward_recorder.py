@@ -1,22 +1,25 @@
-"""Public Bybit collector for the iteration-23 forward study.
+"""Public Bybit collector for the forward study.
 
-Two sockets. One carries trades, liquidations and tickers for forty symbols.
-The other carries the level-1 book for those forty and the level-50 book for
-the original ten. Raw 10ms and 20ms messages are not stored. One state row per
-symbol is written each receipt-second. No keys and no orders.
+Three sockets. Trades, liquidations and tickers share one. orderbook.1 for all
+forty symbols has its own socket. orderbook.50 stays on the ten depth names.
+Disk writes are batched off the receive loop. Raw pushes are not stored. One
+state row per symbol is written each receipt-second. No keys and no orders.
+
+Quote freshness is unchanged: a quote older than three seconds is not a fill,
+and a missing second is not filled from a later quote.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
-import gzip
 import json
 import time
 from collections import deque
 from datetime import UTC, datetime
 from pathlib import Path
 
+from research.forward_io import BatchWriter, TradeIndex
 from research.forward_rules import (
     BUCKET_SECONDS,
     DEPTH_SYMBOLS,
@@ -34,6 +37,8 @@ HYPOTHESES = (
 )
 
 URL = "wss://stream.bybit.com/v5/public/linear"
+PERIOD = "iteration-24.2"
+VOL_BINS = (("calm", 0.0001), ("1bp", 0.0005), ("5bp", 0.002), ("20bp", 10.0))
 
 
 def _num(value):
@@ -53,25 +58,39 @@ class Recorder:
     def __init__(self, out: Path) -> None:
         self.out = out
         self.states = {symbol: SymbolState(symbol, symbol in DEPTH_SYMBOLS) for symbol in UNIVERSE}
-        self.books = {symbol: {"bids": {}, "asks": {}, "ready": False, "last": 0.0, "resets": 0} for symbol in DEPTH_SYMBOLS}
+        self.books = {
+            symbol: {"bids": {}, "asks": {}, "ready": False, "last": 0.0, "resets": 0, "u": None, "sequence_gaps": 0}
+            for symbol in DEPTH_SYMBOLS
+        }
         self.pending: list[dict] = []
         self.started = int(time.time())
         self.last_closed = self.started - 1
-        self.ids: set[str] = set()
-        self._id_file = None
-        self._offset_path: Path | None = None
+        self._writer = BatchWriter()
+        self.sync_io = True
+        self._index: TradeIndex | None = None
         self._id_day: str | None = None
         self.lags: deque[int] = deque(maxlen=2000)
-        self.reconnects = {"market": 0, "book": 0}
-        self.messages = {"market": 0, "book": 0}
+        self.gateway_ms: deque[int] = deque(maxlen=2000)
+        self.match_ms: deque[int] = deque(maxlen=2000)
+        self.queue_ms: deque[int] = deque(maxlen=2000)
+        self.process_ms: deque[int] = deque(maxlen=2000)
+        self.queue_hwm = {"market": 0, "bbo": 0, "depth": 0}
+        self.reconnects = {"market": 0, "bbo": 0, "depth": 0}
+        self.messages = {"market": 0, "bbo": 0, "depth": 0}
         self.duplicates = 0
         self.gaps = 0
         self.late_seconds = 0
         self.stale_gaps = 0
         self.last_trade: dict[str, int] = {}
-        self.last_rx = {"market": time.time(), "book": time.time()}
-        self.stalls = {"market": 0, "book": 0}
-        self.stall_open = {"market": False, "book": False}
+        now = time.time()
+        self.last_rx = {"market": now, "book": now, "bbo": now, "depth": now}
+        self.stalls = {"market": 0, "book": 0, "bbo": 0, "depth": 0}
+        self.stall_open = {"market": False, "book": False, "bbo": False, "depth": False}
+        self.hourly: dict[str, dict[int, dict[str, int]]] = {}
+        self.volatility = {
+            symbol: {name: {"seconds": 0, "fresh": 0} for name, _ in VOL_BINS}
+            for symbol in ("BTCUSDT", "ETHUSDT")
+        }
         self.outcomes: dict[str, int] = {name: 0 for name in HYPOTHESES}
         self.buckets: dict[str, set[int]] = {name: set() for name in HYPOTHESES}
         self.signals = dict(self.outcomes)
@@ -89,37 +108,53 @@ class Recorder:
             self._prints(message, received, liquidation=topic.startswith("allLiquidation."))
         elif topic.startswith("tickers."):
             self._ticker(message, received)
+        if self.sync_io:
+            self.drain()
 
     def book(self, message: dict, received: float) -> None:
         self.last_rx["book"] = received
         self.stall_open["book"] = False
-        self.messages["book"] += 1
         topic = str(message.get("topic") or "")
         parts = topic.split(".")
         if len(parts) != 3 or parts[0] != "orderbook":
             return
         level, symbol = parts[1], parts[2]
         data = _data(message)
-        stamp = _num(message.get("ts"))
-        if stamp is not None:
-            self.lags.append(int(received * 1000) - int(stamp))
         if level == "1" and symbol in self.states:
             bids = data.get("b") or []
             asks = data.get("a") or []
             if bids and asks:
                 self.states[symbol].on_bbo(float(bids[0][0]), float(asks[0][0]), float(bids[0][1]), float(asks[0][1]),
                                            int(received * 1000))
+            if self.sync_io:
+                self.drain()
             return
         if level != "50" or symbol not in self.books:
             return
         stored = self.books[symbol]
-        snapshot = message.get("type") == "snapshot" or data.get("u") == 1
-        if snapshot and stored["ready"]:
+        update_id = data.get("u")
+        snapshot = message.get("type") == "snapshot" or update_id == 1
+        if not snapshot:
+            previous = stored.get("u")
+            continuous = previous is not None and update_id is not None and int(update_id) == int(previous) + 1
+            if not stored["ready"] or not continuous:
+                if stored["ready"]:
+                    stored["sequence_gaps"] += 1
+                    stored["ready"] = False
+                    stored["bids"] = {}
+                    stored["asks"] = {}
+                    stored["u"] = None
+                return
+        elif stored["ready"]:
             stored["resets"] += 1
         stored["bids"] = apply_levels(stored["bids"], data.get("b") or [], snapshot)
         stored["asks"] = apply_levels(stored["asks"], data.get("a") or [], snapshot)
         stored["ready"] = True
         stored["last"] = received
+        if update_id is not None:
+            stored["u"] = int(update_id)
+        if self.sync_io:
+            self.drain()
 
     def _prints(self, message: dict, received: float, liquidation: bool) -> None:
         for item in message.get("data") or []:
@@ -136,14 +171,12 @@ class Recorder:
             notional = price * size
             side = item.get("S")
             stamp = item.get("T")
-            if stamp is not None:
-                self.lags.append(int(received * 1000) - int(stamp))
             if liquidation:
                 state.on_liquidation(str(side), notional)
                 continue
             trade_id = item.get("i")
             trade_key = str(trade_id) if trade_id else None
-            if trade_key and trade_key in self.ids:
+            if trade_key and self._trade_seen(trade_key):
                 self.duplicates += 1
                 continue
             if stamp is not None:
@@ -155,7 +188,8 @@ class Recorder:
             state.on_trade(str(side), notional)
             self._append("trades", {"s": symbol, "side": side, "notional": notional, "t": stamp,
                                     "received": int(received * 1000), "id": trade_id})
-            self._index_trade(trade_key)
+            if trade_key:
+                self._writer.put(self._id_path(), trade_key + "\n")
 
     def _ticker(self, message: dict, received: float) -> None:
         data = _data(message)
@@ -163,9 +197,6 @@ class Recorder:
         state = self.states.get(symbol)
         if state is None:
             return
-        stamp = _num(message.get("ts"))
-        if stamp is not None:
-            self.lags.append(int(received * 1000) - int(stamp))
         bid = _num(data.get("bid1Price"))
         ask = _num(data.get("ask1Price"))
         # The level-1 book is the BBO used for signals. A ticker quote only fills a gap.
@@ -186,12 +217,12 @@ class Recorder:
                 fresh = stored["ready"] and now - stored["last"] <= 5
                 state.on_depth(depth_notionals(stored["bids"], stored["asks"]) if fresh else None)
             row, signals = state.close_second(second)
+            self._note_cover(symbol, second, getattr(state, "last_cover", {}))
             rows.append(row)
             new_signals.extend(signals)
         path = self.out / "state" / f"{datetime.fromtimestamp(second, UTC):%Y-%m-%d}.jsonl.gz"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with gzip.open(path, "at", encoding="utf-8") as handle:
-            handle.write("".join(json.dumps(row, separators=(",", ":")) + "\n" for row in rows))
+        blob = "".join(json.dumps(row, separators=(",", ":")) + "\n" for row in rows)
+        self._writer.put(path, blob)
         by_symbol = {row["s"]: row for row in rows}
         done_all = []
         still = []
@@ -218,6 +249,10 @@ class Recorder:
         for item in done_all:
             self._outcome(item, second)
         self._persist()
+        if self._index is not None:
+            self._index.commit()
+        if self.sync_io:
+            self.drain()
 
     def _outcome(self, item: dict, second: int) -> None:
         gap = bool(item.get("gap")) or item.get("ref_bid") is None or item.get("out_bid") is None
@@ -249,18 +284,24 @@ class Recorder:
             self._append_raw("ready.jsonl", {
                 "hypothesis": name, "second": second, "buckets": len(self.buckets[name]),
                 "raw_outcomes": self.outcomes[name], "profitability": "not_evaluated",
+                "evaluation": "blocked_until_quality_audit",
+                "quality_period": PERIOD,
             })
 
     def write_status(self) -> None:
-        lags = sorted(self.lags)
-        def pct(q: float) -> int | None:
-            if not lags:
+        def pct(values: deque[int], q: float) -> int | None:
+            if not values:
                 return None
-            return lags[min(len(lags) - 1, int(q * (len(lags) - 1)))]
+            ordered = sorted(values)
+            return ordered[min(len(ordered) - 1, int(q * (len(ordered) - 1)))]
         import os
         import resource
+        self.drain()
+        self._note_trade_offset()
+        self._write_coverage()
         status = {
             "started": self.started,
+            "quality_period": PERIOD,
             "asof": int(time.time()),
             "reconnects": self.reconnects,
             "messages": self.messages,
@@ -269,7 +310,15 @@ class Recorder:
             "socket_stalls": self.stalls,
             "late_seconds": self.late_seconds,
             "quote_gaps": self.stale_gaps,
-            "lag_ms": {"p50": pct(0.5), "p95": pct(0.95), "max": lags[-1] if lags else None},
+            "lag_ms": {"p50": pct(self.lags, 0.5), "p95": pct(self.lags, 0.95), "max": max(self.lags) if self.lags else None},
+            "latency_ms": {
+                "gateway": {"p50": pct(self.gateway_ms, 0.5), "p95": pct(self.gateway_ms, 0.95)},
+                "match": {"p50": pct(self.match_ms, 0.5), "p95": pct(self.match_ms, 0.95)},
+                "queue": {"p50": pct(self.queue_ms, 0.5), "p95": pct(self.queue_ms, 0.95)},
+                "process": {"p50": pct(self.process_ms, 0.5), "p95": pct(self.process_ms, 0.95)},
+                "disk": {"p50": pct(self._writer.disk_ms, 0.5), "p95": pct(self._writer.disk_ms, 0.95)},
+            },
+            "queue_high_water": self.queue_hwm,
             "signals": self.signals,
             "outcomes": self.outcomes,
             "buckets": {name: len(values) for name, values in self.buckets.items()},
@@ -278,9 +327,12 @@ class Recorder:
                                   "invalid_sides": state.invalid_sides}
                          for symbol, state in self.states.items()},
             "book_resets": {symbol: book["resets"] for symbol, book in self.books.items()},
+            "book_sequence_gaps": {symbol: book["sequence_gaps"] for symbol, book in self.books.items()},
+            "volatility_fresh": self.volatility,
             "mids": {symbol: None if state.bbo is None else (state.bbo[0] + state.bbo[1]) / 2
                      for symbol, state in self.states.items()},
             "rss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
+            "rss_current_mb": _current_rss_mb(),
             "pid": os.getpid(),
         }
         (self.out / "status.json").write_text(json.dumps(status, indent=1) + "\n", encoding="utf-8")
@@ -366,71 +418,62 @@ class Recorder:
 
     def _open_trade_index(self, path: Path) -> None:
         """Load every stored trade id, including ones older than any file tail."""
-        if self._id_file is not None:
-            self._id_file.close()
-            self._id_file = None
-        id_path = path.with_name(path.stem + ".ids")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if self._index is not None and self._id_day != path.stem:
+            self._index.commit()
+            self._index.close()
+            self._index = None
+        if self._index is None:
+            self._index = TradeIndex(path.parent, path.stem)
+            self._id_day = path.stem
         offset_path = path.with_name(path.stem + ".off")
         offset = 0
-        if id_path.exists():
-            with id_path.open(encoding="utf-8") as handle:
-                for line in handle:
-                    trade_id = line.strip()
-                    if trade_id:
-                        self.ids.add(trade_id)
         if offset_path.exists():
             try:
                 offset = int(offset_path.read_text(encoding="utf-8").strip() or "0")
             except ValueError:
                 offset = 0
-        id_path.parent.mkdir(parents=True, exist_ok=True)
-        extra: list[str] = []
-        if path.exists():
-            size = path.stat().st_size
-            if offset > size or offset < 0:
-                offset = 0
-            with path.open("rb") as handle:
-                if offset:
-                    handle.seek(offset - 1)
-                    if handle.read(1) != b"\n":
-                        handle.readline()
-                else:
-                    handle.seek(0)
-                while True:
-                    raw = handle.readline()
-                    if not raw:
-                        break
-                    try:
-                        item = json.loads(raw)
-                    except json.JSONDecodeError:
-                        continue
-                    trade_id = item.get("id")
-                    if trade_id is None:
-                        continue
-                    trade_id = str(trade_id)
-                    if trade_id not in self.ids:
-                        self.ids.add(trade_id)
-                        extra.append(trade_id)
-            if extra:
-                with id_path.open("a", encoding="utf-8") as handle:
-                    handle.write("\n".join(extra) + "\n")
-            offset_path.write_text(str(size), encoding="utf-8")
-        self._offset_path = offset_path
-        self._id_day = path.stem
-        self._id_file = id_path.open("a", encoding="utf-8")
+        if not path.exists():
+            return
+        size = path.stat().st_size
+        if offset > size or offset < 0:
+            offset = 0
+        with path.open("rb") as handle:
+            if offset:
+                handle.seek(max(0, offset - 1))
+                if handle.read(1) != b"\n":
+                    handle.readline()
+            while True:
+                raw = handle.readline()
+                if not raw:
+                    break
+                try:
+                    item = json.loads(raw)
+                except json.JSONDecodeError:
+                    continue
+                trade_id = item.get("id")
+                if trade_id:
+                    self._index.remember_existing(str(trade_id))
+        self._index.commit()
+        offset_path.write_text(str(size), encoding="utf-8")
 
-    def _index_trade(self, trade_id: str | None) -> None:
+    def _trade_seen(self, trade_id: str) -> bool:
         day = datetime.now(UTC).strftime("%Y-%m-%d")
-        if self._id_day != day:
+        if self._index is None or self._id_day != day:
             self._open_trade_index(self.out / "trades" / f"{day}.jsonl")
-        if trade_id and trade_id not in self.ids:
-            self.ids.add(trade_id)
-            if self._id_file is not None:
-                self._id_file.write(trade_id + "\n")
-                self._id_file.flush()
-        trade_path = self.out / "trades" / f"{day}.jsonl"
-        if self._offset_path is not None and trade_path.exists():
-            self._offset_path.write_text(str(trade_path.stat().st_size), encoding="utf-8")
+        assert self._index is not None
+        return self._index.seen(trade_id)
+
+    def _id_path(self) -> Path:
+        day = self._id_day or datetime.now(UTC).strftime("%Y-%m-%d")
+        return self.out / "trades" / f"{day}.ids"
+
+    def _note_trade_offset(self) -> None:
+        if not self._id_day:
+            return
+        path = self.out / "trades" / f"{self._id_day}.jsonl"
+        if path.exists():
+            path.with_name(self._id_day + ".off").write_text(str(path.stat().st_size), encoding="utf-8")
 
     def _load_suppress(self, path: Path) -> None:
         if not path.exists():
@@ -450,30 +493,112 @@ class Recorder:
 
     def _append(self, kind: str, row: dict) -> None:
         day = datetime.now(UTC).strftime("%Y-%m-%d")
-        folder = self.out / kind
-        folder.mkdir(parents=True, exist_ok=True)
-        with (folder / f"{day}.jsonl").open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(row, separators=(",", ":")) + "\n")
+        path = self.out / kind / f"{day}.jsonl"
+        self._writer.put(path, json.dumps(row, separators=(",", ":")) + "\n")
 
     def _append_raw(self, name: str, row: dict) -> None:
-        with (self.out / name).open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(row, separators=(",", ":")) + "\n")
+        self._writer.put(self.out / name, json.dumps(row, separators=(",", ":")) + "\n")
+
+    def drain(self) -> None:
+        if self._index is not None:
+            self._index.commit()
+        self._writer.drain()
+
+    def note_lag(self, name: str, arrived: float, message: dict, queue_ms: float, process_ms: float) -> None:
+        gateway = _num(message.get("ts"))
+        match = _num(message.get("cts"))
+        if match is None:
+            data = message.get("data")
+            if isinstance(data, list) and data and isinstance(data[0], dict):
+                match = _num(data[0].get("T"))
+        arrived_ms = int(arrived * 1000)
+        if gateway is not None:
+            self.gateway_ms.append(arrived_ms - int(gateway))
+            self.lags.append(arrived_ms - int(gateway))
+        if match is not None:
+            self.match_ms.append(arrived_ms - int(match))
+        self.queue_ms.append(int(queue_ms))
+        self.process_ms.append(int(process_ms))
+        self.messages[name] = self.messages.get(name, 0) + 1
+
+    def _note_cover(self, symbol: str, second: int, cover: dict) -> None:
+        hour = second // 3600
+        cell = self.hourly.setdefault(symbol, {}).setdefault(
+            hour, {"seconds": 0, "fresh": 0, "trade": 0, "liq": 0, "depth": 0})
+        cell["seconds"] += 1
+        if cover.get("fresh"):
+            cell["fresh"] += 1
+        if cover.get("trade"):
+            cell["trade"] += 1
+        if cover.get("liq"):
+            cell["liq"] += 1
+        if cover.get("depth"):
+            cell["depth"] += 1
+        move = cover.get("move")
+        groups = self.volatility.get(symbol)
+        if groups is None or move is None:
+            return
+        for name, edge in VOL_BINS:
+            if move < edge:
+                groups[name]["seconds"] += 1
+                if cover.get("fresh"):
+                    groups[name]["fresh"] += 1
+                break
+
+    def _write_coverage(self) -> None:
+        folder = self.out / "quality"
+        folder.mkdir(parents=True, exist_ok=True)
+        day = datetime.now(UTC).strftime("%Y-%m-%d")
+        payload = {
+            "period": PERIOD,
+            "hourly": {symbol: {str(hour): counts for hour, counts in hours.items()}
+                       for symbol, hours in self.hourly.items()},
+            "volatility": self.volatility,
+        }
+        (folder / f"hourly-{day}.json").write_text(json.dumps(payload) + "\n", encoding="utf-8")
+
+    def _mark_period(self) -> None:
+        path = self.out / "quality_periods.jsonl"
+        if path.exists():
+            lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+            if lines:
+                try:
+                    if json.loads(lines[-1]).get("version") == PERIOD:
+                        return
+                except json.JSONDecodeError:
+                    pass
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps({
+                "version": PERIOD,
+                "started": int(time.time()),
+                "hypothesis_clock": self.started,
+                "freshness_ms": 3000,
+                "note": "a quote is stored only on its receipt second; a later quote does not fill an earlier second",
+            }) + "\n")
 
 
-def _topics() -> tuple[list[str], list[str]]:
+def _topics() -> tuple[list[str], list[str], list[str]]:
     market = []
-    book = []
+    bbo = []
     for symbol in UNIVERSE:
         market.append(f"publicTrade.{symbol}")
         market.append(f"allLiquidation.{symbol}")
         market.append(f"tickers.{symbol}")
-        book.append(f"orderbook.1.{symbol}")
-    for symbol in DEPTH_SYMBOLS:
-        book.append(f"orderbook.50.{symbol}")
-    return market, book
+        bbo.append(f"orderbook.1.{symbol}")
+    depth = [f"orderbook.50.{symbol}" for symbol in DEPTH_SYMBOLS]
+    return market, bbo, depth
 
 
 async def _listen(name: str, topics: list[str], recorder: Recorder, method: str) -> None:
+    incoming: asyncio.Queue = asyncio.Queue()
+    await asyncio.gather(
+        _socket(name, topics, recorder, incoming),
+        _consume(name, recorder, method, incoming),
+    )
+
+
+async def _socket(name: str, topics: list[str], recorder: Recorder, incoming: asyncio.Queue) -> None:
     import websockets
 
     while True:
@@ -483,17 +608,29 @@ async def _listen(name: str, topics: list[str], recorder: Recorder, method: str)
                     await ws.send(json.dumps({"op": "subscribe", "args": topics[offset:offset + 40]}))
                 print(f"{datetime.now(UTC).isoformat()} {name} subscribed {len(topics)}", flush=True)
                 async for raw in ws:
-                    received = time.time()
-                    message = json.loads(raw)
-                    if message.get("op") in ("subscribe", "ping", "pong"):
-                        if message.get("success") is False:
-                            print(message, flush=True)
-                        continue
-                    getattr(recorder, method)(message, received)
+                    arrived = time.time()
+                    recorder.last_rx[name] = arrived
+                    recorder.stall_open[name] = False
+                    await incoming.put((arrived, raw))
+                    recorder.queue_hwm[name] = max(recorder.queue_hwm.get(name, 0), incoming.qsize())
         except Exception as error:
             recorder.reconnects[name] += 1
             print(f"{datetime.now(UTC).isoformat()} reconnect {name} {error!r}", flush=True)
             await asyncio.sleep(5)
+
+
+async def _consume(name: str, recorder: Recorder, method: str, incoming: asyncio.Queue) -> None:
+    while True:
+        arrived, raw = await incoming.get()
+        started = time.time()
+        message = json.loads(raw)
+        if message.get("op") in ("subscribe", "ping", "pong"):
+            if message.get("success") is False:
+                print(message, flush=True)
+            continue
+        mark = time.perf_counter()
+        getattr(recorder, method)(message, arrived)
+        recorder.note_lag(name, arrived, message, (started - arrived) * 1000, (time.perf_counter() - mark) * 1000)
 
 
 async def _clock(recorder: Recorder) -> None:
@@ -501,7 +638,7 @@ async def _clock(recorder: Recorder) -> None:
         await asyncio.sleep(0.25)
         now = int(time.time())
         wall = time.time()
-        for name in ("market", "book"):
+        for name in ("market", "bbo", "depth"):
             if wall - recorder.last_rx[name] > 30 and not recorder.stall_open[name]:
                 recorder.stalls[name] += 1
                 recorder.stall_open[name] = True
@@ -518,12 +655,26 @@ async def _clock(recorder: Recorder) -> None:
 
 async def run(out: Path) -> None:
     recorder = Recorder(out)
-    market, book = _topics()
+    recorder.sync_io = False
+    recorder._mark_period()
+    print(f"{datetime.now(UTC).isoformat()} id index ready period {PERIOD}", flush=True)
+    market, bbo, depth = _topics()
     await asyncio.gather(
         _listen("market", market, recorder, "market"),
-        _listen("book", book, recorder, "book"),
+        _listen("bbo", bbo, recorder, "book"),
+        _listen("depth", depth, recorder, "book"),
         _clock(recorder),
     )
+
+
+def _current_rss_mb() -> float | None:
+    try:
+        for line in Path("/proc/self/status").read_text(encoding="utf-8").splitlines():
+            if line.startswith("VmRSS:"):
+                return int(line.split()[1]) / 1024
+    except OSError:
+        return None
+    return None
 
 
 def main(argv: list[str] | None = None) -> int:

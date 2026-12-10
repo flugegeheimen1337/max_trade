@@ -78,11 +78,20 @@ def paper_section(root: Path, mids: dict) -> dict:
             open_rows.append({"symbol": trade["symbol"], "entry": trade["entry_price"], "mark": mid,
                               "price_pnl": float(trade["notional"]) * price})
         equity = state.get("equity")
+        open_notional = sum(float(trade.get("notional") or 0) for trade in state.get("open") or [])
+        open_exit_fee = open_notional * 2 * FEE
+        equity_full = None
+        if equity is not None and marked:
+            equity_full = float(equity) + unrealized - open_exit_fee
         books[name] = {
             "started": state.get("started"),
             "last_hour": state.get("last_hour"),
+            "bar_hours": _bar_hours(name),
             "stopped": state.get("stopped"),
             "equity": equity,
+            "equity_full": None if equity_full is None else round(equity_full, 4),
+            "open_exit_fee": round(open_exit_fee, 4),
+            "open_funding": "not_included",
             "peak": state.get("peak"),
             "signals": len(closed) + len(state.get("open") or []),
             "closed": len(closed),
@@ -96,6 +105,12 @@ def paper_section(root: Path, mids: dict) -> dict:
             "stop_drawdown": STOP if name in ("vah", "squeeze") else None,
         }
     return books
+
+
+def _bar_hours(name: str) -> int:
+    if name in ("squeeze", "4h_break_3R") or name.startswith("4h"):
+        return 4
+    return 1
 
 
 def count_lines(folder: Path) -> dict[str, int]:
@@ -167,9 +182,15 @@ def build(root: Path) -> dict:
             "duplicate_trade_ids": status.get("duplicate_trade_ids"),
             "trade_gaps_or_reversals": status.get("trade_gaps_or_reversals"),
             "lag_ms": status.get("lag_ms"),
+            "latency_ms": status.get("latency_ms"),
+            "queue_high_water": status.get("queue_high_water"),
             "book_resets": status.get("book_resets"),
+            "book_sequence_gaps": status.get("book_sequence_gaps"),
             "coverage": status.get("coverage"),
+            "volatility_fresh": status.get("volatility_fresh"),
+            "quality_period": status.get("quality_period"),
             "rss_mb": status.get("rss_mb"),
+            "rss_current_mb": status.get("rss_current_mb"),
             "socket_stalls": status.get("socket_stalls"),
             "late_seconds": status.get("late_seconds"),
             "quote_gaps": status.get("quote_gaps"),
@@ -199,13 +220,19 @@ def render(report: dict) -> str:
     lines.append("## Бумага")
     lines.append("")
     for name, book in report["paper"].items():
+        schedule = ""
+        if book.get("bar_hours") == 4:
+            schedule = ", шаг по закрытию 4h свечи (это расписание, не зависание)"
         lines.append(
             f"- {name}: сигналов {book['signals']}, закрыто {book['closed']}, открыто {book['open']}, "
-            f"equity {book['equity']}, реализовано {book['realized_pnl']}, "
+            f"equity {book['equity']}, полная equity {book.get('equity_full')} "
+            f"(учтены нереализованная цена и комиссия закрытия открытых; funding открытых не включён), "
+            f"реализовано {book['realized_pnl']}, "
             f"нереализованная цена {book['unrealized_price_pnl']}, "
-            f"комиссии {book['fees_booked']}, funding {book['funding_cashflow']}, "
+            f"комиссии закрытых {book['fees_booked']}, комиссия выхода открытых {book.get('open_exit_fee')}, "
+            f"funding закрытых {book['funding_cashflow']}, "
             f"просадка к 1000 {book['drawdown_vs_capital']}, стоп {book['stop_drawdown']}, "
-            f"последний бар {book['last_hour']}, остановлен {book['stopped']}"
+            f"последний бар {book['last_hour']}{schedule}, остановлен {book['stopped']}"
         )
     lines.extend(["", "## Гипотезы", ""])
     for name, item in report["hypotheses"].items():
@@ -223,7 +250,11 @@ def render(report: dict) -> str:
         f"- Повторы id сделок: {quality['duplicate_trade_ids']}",
         f"- Разрывы или шаги времени назад: {quality['trade_gaps_or_reversals']}",
         f"- Задержка, мс: {quality['lag_ms']}",
+        f"- Слои задержки, мс: {quality.get('latency_ms')}",
+        f"- Максимум очереди: {quality.get('queue_high_water')}",
+        f"- Период качества: {quality.get('quality_period')}",
         f"- Сбросы стакана: {quality['book_resets']}",
+        f"- Разрывы последовательности стакана: {quality.get('book_sequence_gaps')}",
         f"- RSS коллектора, МБ: {quality['rss_mb']}",
         f"- Тишина сокета: {quality.get('socket_stalls')}",
         f"- Опоздавшие секунды: {quality.get('late_seconds')}",

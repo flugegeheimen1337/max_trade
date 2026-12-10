@@ -112,6 +112,7 @@ class SymbolState:
         self.bbo: tuple[float, float, float, float] | None = None
         self.bbo_fresh = False
         self.bbo_received_ms: int | None = None
+        self.bbo_by_second: dict[int, tuple[float, float, float, float, int]] = {}
         self.next_funding: int | None = None
         self.depth_now: tuple[float, float, float, float] | None = None
         self.depth_fresh = False
@@ -147,7 +148,12 @@ class SymbolState:
             self.bbo = (bid, ask, bid_size, ask_size)
             self.bbo_fresh = True
             if received_ms is not None:
-                self.bbo_received_ms = int(received_ms)
+                received_ms = int(received_ms)
+                self.bbo_received_ms = received_ms
+                second = received_ms // 1000
+                self.bbo_by_second[second] = (bid, ask, bid_size, ask_size, received_ms)
+                for old in [key for key in self.bbo_by_second if key < second - 5]:
+                    del self.bbo_by_second[old]
 
     def on_depth(self, notionals: tuple[float, float, float, float] | None) -> None:
         self.depth_now = notionals
@@ -181,14 +187,32 @@ class SymbolState:
         self._thresholds(second)
         bid = ask = bid_size = ask_size = None
         mid = micro = spread = None
-        age = None if self.bbo_received_ms is None else (second + 1) * 1000 - self.bbo_received_ms
-        fresh = self.bbo_fresh and self.bbo is not None and (age is None or 0 <= age <= QUOTE_MAX_AGE_MS)
-        if self.bbo is not None:
+        saved = self.bbo_by_second.pop(second, None)
+        if saved is not None:
+            bid, ask, bid_size, ask_size, received_ms = saved
+            age = (second + 1) * 1000 - received_ms
+            fresh = 0 <= age <= QUOTE_MAX_AGE_MS
+        elif self.bbo_received_ms is None and self.bbo_fresh and self.bbo is not None:
             bid, ask, bid_size, ask_size = self.bbo
+            age = None
+            fresh = True
+        else:
+            # No quote arrived in this second. A later quote stays in its own second.
+            age = None
+            fresh = False
+        if bid is not None and ask is not None and fresh:
             mid = (bid + ask) / 2
             micro = microprice(bid, ask, bid_size, ask_size)
             spread = (ask - bid) / mid * BPS
+        else:
+            bid = ask = bid_size = ask_size = None
+            fresh = False
         depth = self.depth_now if self.depth_fresh else None
+        previous = self.mids[-1] if self.mids else None
+        move = abs(mid / previous - 1) if previous and mid else None
+        had_trade = bool(self.trades)
+        had_liq = bool(self.liqs)
+        had_depth = self.depth_fresh
         signals = self._signals(second, mid, micro, spread, depth, fresh)
         self._remember(second, mid, spread, fresh)
         row = {
@@ -204,11 +228,16 @@ class SymbolState:
         }
         self.trades = []
         self.liqs = []
-        self.bbo_fresh = False
+        if self.bbo_received_ms is None or self.bbo_received_ms // 1000 <= second:
+            self.bbo_fresh = False
         self.depth_fresh = False
         self.seconds += 1
         if fresh:
             self.fresh_bbo_seconds += 1
+        self.last_cover = {
+            "fresh": bool(fresh), "trade": had_trade, "liq": had_liq,
+            "depth": had_depth, "move": move,
+        }
         return row, signals
 
     def _thresholds(self, second: int) -> None:

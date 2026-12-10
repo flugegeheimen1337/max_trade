@@ -211,7 +211,8 @@ def notify(research: Path) -> None:
             if name in sent or credentials is None:
                 continue
             message = (f"Гипотеза {name} достигла критерия готовности: "
-                       f"{item.get('buckets')} независимых 5-минутных вёдер. Доходность не считалась.")
+                       f"{item.get('buckets')} независимых 5-минутных вёдер. Доходность не считалась. "
+                       "Число вёдер не разрешает оценку: сначала сверка качества данных с протоколом.")
             if send_telegram(*credentials, message):
                 sent.add(name)
     state["ready"] = sorted(sent)
