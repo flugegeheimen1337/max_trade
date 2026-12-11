@@ -1,0 +1,1014 @@
+"""Compact Telegram notes for both labs.
+
+Monitoring only. Strategies, thresholds, and collectors are not changed here.
+Missing figures stay missing. Unfinished research is not scored.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from research.forward_rules import HORIZONS, READY_EVENTS, ready_days
+
+DUBAI = ZoneInfo("Asia/Dubai")
+LIMIT = 3800
+SILENCE_SECONDS = 15 * 60
+REPEAT_WINDOW = 3600
+REPEAT_COUNT = 3
+REPEAT_COOLDOWN = 6 * 3600
+CAPITAL = 1000.0
+POLY_ROOT = Path("/home/flugegeheimen/max_poly_lab")
+MONTHS = (
+    "января", "февраля", "марта", "апреля", "мая", "июня",
+    "июля", "августа", "сентября", "октября", "ноября", "декабря",
+)
+MAIN = {"vah": "VAH Long", "squeeze": "Compression Short"}
+CONTROLS = {
+    "1h_break_3R": "1h Break",
+    "1h_reject_3R": "1h Reject",
+    "1h_retest_3R": "1h Retest",
+    "4h_break_3R": "4h Break",
+}
+HYPOTHESIS_NAMES = {
+    "liquidation_cascade": "Каскад ликвидаций",
+    "liquidation_exhaustion": "Истощение ликвидаций",
+    "book_imbalance": "Дисбаланс стакана",
+    "microprice_deviation": "Отклонение микроцены",
+    "spread_recovery": "Возврат спреда",
+    "liquidity_recovery": "Возврат ликвидности",
+    "large_trade_impact": "Крупная сделка",
+    "oi_liquidation": "OI и ликвидации",
+}
+COLLECTORS = {
+    "paper-vah": "VAH Long",
+    "paper-squeeze": "Compression Short",
+    "paper-levels": "Бумага уровней",
+    "tape": "Лента",
+    "book": "Минутный стакан",
+    "forward": "Коллектор Bybit",
+    "marks": "Котировки бумаги",
+    "poly-iter10": "Polymarket снимок",
+    "poly-iter5": "Сканер стаканов",
+}
+COMMANDS = ("status", "pnl", "trade", "poly", "research", "health", "report", "errors")
+
+
+def esc(value) -> str:
+    return html.escape(str(value), quote=False)
+
+
+def money(value) -> str:
+    if value is None:
+        return "нет данных"
+    return f"{float(value):+.2f}"
+
+
+def plain_money(value) -> str:
+    if value is None:
+        return "нет данных"
+    return f"{float(value):.2f}"
+
+
+def percent(value) -> str:
+    """`value` is a fraction. Missing stays missing."""
+    if value is None:
+        return "нет данных"
+    return f"{float(value) * 100:+.2f}%"
+
+
+def share(value) -> str:
+    if value is None:
+        return "нет данных"
+    return f"{float(value) * 100:.2f}%"
+
+
+def age_text(seconds) -> str:
+    if seconds is None:
+        return "нет данных"
+    seconds = float(seconds)
+    if seconds < 0:
+        return "нет данных"
+    if seconds < 10:
+        return f"{seconds:.1f} с"
+    if seconds < 90:
+        return f"{seconds:.0f} с"
+    if seconds < 90 * 60:
+        return f"{seconds / 60:.0f} мин"
+    return f"{seconds / 3600:.1f} ч"
+
+
+def flag(value) -> str:
+    if value is None:
+        return "нет данных"
+    return "да" if value else "нет"
+
+
+def stamp(moment: datetime) -> str:
+    local = moment.astimezone(DUBAI)
+    return f"{local.day} {MONTHS[local.month - 1]} {local.year}, {local.hour:02d}:{local.minute:02d} Asia/Dubai"
+
+
+def when(raw) -> str:
+    if not raw:
+        return "нет данных"
+    try:
+        moment = datetime.fromisoformat(str(raw))
+    except ValueError:
+        return esc(raw)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=DUBAI)
+    return stamp(moment)
+
+
+def dot(age_s, up) -> str:
+    if up is False or (age_s is not None and age_s > SILENCE_SECONDS):
+        return "🔴"
+    if up is None and age_s is None:
+        return "⚪"
+    if age_s is not None and age_s > 90:
+        return "🟡"
+    if up is True or (age_s is not None and age_s <= 90):
+        return "🟢"
+    return "🟡"
+
+
+def parse_command(text: str | None) -> str | None:
+    if not text:
+        return None
+    token = text.strip().split()[0]
+    name, _, _ = token.partition("@")
+    if not name.startswith("/"):
+        return None
+    return name[1:].lower()
+
+
+def chat_allowed(chat_id, allowed) -> bool:
+    return str(chat_id) in {str(item) for item in allowed}
+
+
+def reply_for(chat_id, allowed, text, facts) -> list[str] | None:
+    """None means do not answer. Unauthorized chats get nothing."""
+    if not chat_allowed(chat_id, allowed):
+        return None
+    command = parse_command(text)
+    if command is None:
+        return None
+    return command_messages(command, facts)
+
+
+def poly_limits() -> tuple[int, int] | None:
+    """Read the registered poly thresholds. Display only."""
+    try:
+        import sys
+        root = str(POLY_ROOT)
+        for extra in (f"{root}/src", f"{root}/.pydeps"):
+            if extra not in sys.path:
+                sys.path.append(extra)
+        from poly_lab.tape_rules import MIN_DAYS, MIN_VALID
+        return int(MIN_VALID), int(MIN_DAYS)
+    except Exception:
+        return None
+
+
+def _load(path: Path) -> dict | None:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _rows(path: Path):
+    if not path.exists():
+        return
+    try:
+        handle = path.open(encoding="utf-8")
+    except OSError:
+        return
+    with handle:
+        for line in handle:
+            if not line.strip():
+                continue
+            try:
+                yield json.loads(line)
+            except json.JSONDecodeError:
+                continue
+
+
+def growth_bytes(samples: list[dict], now: float, key: str, span: int = 86400):
+    usable = [row for row in samples if row.get(key) is not None and row.get("t") is not None]
+    if len(usable) < 2:
+        return None
+    latest = max(usable, key=lambda row: row["t"])
+    prior = [row for row in usable if row["t"] <= latest["t"] - span * 0.8 and row["t"] <= now]
+    if not prior:
+        return None
+    old = max(prior, key=lambda row: row["t"])
+    if latest["t"] - old["t"] < span * 0.8:
+        return None
+    return int(latest[key]) - int(old[key])
+
+
+def size_text(amount) -> str:
+    if amount is None:
+        return "нет снимка суточной давности"
+    value = float(amount)
+    sign = "+" if value >= 0 else "−"
+    magnitude = abs(value)
+    if magnitude >= 1024 ** 3:
+        return f"{sign}{magnitude / 1024 ** 3:.2f} ГБ"
+    if magnitude >= 1024 ** 2:
+        return f"{sign}{magnitude / 1024 ** 2:.1f} МБ"
+    return f"{sign}{magnitude / 1024:.1f} КБ"
+
+
+def _exit_unix(row: dict) -> float | None:
+    raw = row.get("exit_time") or row.get("exit_due")
+    if not raw:
+        return None
+    try:
+        moment = datetime.fromisoformat(str(raw))
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=DUBAI)
+    return moment.timestamp()
+
+
+def closed_pnl_since(rows: list[dict], since: float) -> tuple[float | None, int]:
+    total = 0.0
+    count = 0
+    seen = False
+    for row in rows:
+        moment = _exit_unix(row)
+        if moment is None or moment < since:
+            continue
+        if row.get("pnl") in (None, ""):
+            continue
+        seen = True
+        total += float(row["pnl"])
+        count += 1
+    if not seen:
+        return None, 0
+    return total, count
+
+
+def trade_key(row: dict) -> str:
+    return "|".join((
+        str(row.get("symbol") or ""),
+        str(row.get("entry_time") or ""),
+        str(row.get("exit_time") or row.get("exit_due") or ""),
+        str(row.get("pnl") or ""),
+    ))
+
+
+def direction_label(value) -> str:
+    try:
+        side = float(value)
+    except (TypeError, ValueError):
+        return "направление не указано"
+    if side > 0:
+        return "лонг"
+    if side < 0:
+        return "шорт"
+    return "направление не указано"
+
+
+def account_block(name: str, book: dict | None, day_pnl, day_count, prior_close) -> str:
+    title = MAIN.get(name) or CONTROLS.get(name) or name
+    if not book:
+        return f"<b>{esc(title)}</b>\nсчёт недоступен"
+    close = book.get("estimated_liquidation_value")
+    realized = book.get("realized_pnl")
+    unrealized = book.get("unrealized_pnl")
+    ret = None if close is None else float(close) / CAPITAL - 1
+    change = None if prior_close is None or close is None else float(close) - float(prior_close)
+    lines = [
+        f"<b>{esc(title)}</b>",
+        f"реализовано {money(realized)} · нереализовано {money(unrealized)}",
+        f"оценка закрытия {plain_money(close)} · доходность {percent(ret)}",
+    ]
+    if day_pnl is None and day_count == 0:
+        day = "закрытий за 24 ч нет"
+    elif day_pnl is None:
+        day = "закрытия за 24 ч: нет данных"
+    else:
+        day = f"закрытия за 24 ч {money(day_pnl)} ({day_count})"
+    snap = "нет снимка суточной давности" if change is None else money(change)
+    lines.append(f"за сутки: {day}; оценка закрытия к снимку: {snap}")
+    lines.append(f"открыто {book.get('open') if book.get('open') is not None else 'нет данных'} · "
+                 f"закрыто {book.get('closed') if book.get('closed') is not None else 'нет данных'}")
+    if book.get("stopped"):
+        lines.append(f"стоп: {esc(book['stopped'])}")
+    if book.get("stale"):
+        lines.append("снимок счёта устарел")
+    return "\n".join(lines)
+
+
+def control_line(name: str, book: dict | None) -> str:
+    title = CONTROLS[name]
+    if not book:
+        return f"{esc(title)}: счёт недоступен"
+    stopped = f" · стоп {esc(book['stopped'])}" if book.get("stopped") else ""
+    return (
+        f"{esc(title)}: реал. {money(book.get('realized_pnl'))} · "
+        f"нереализ. {money(book.get('unrealized_pnl'))} · "
+        f"закр. {book.get('closed') if book.get('closed') is not None else 'нет данных'} · "
+        f"откр. {book.get('open') if book.get('open') is not None else 'нет данных'}{stopped}"
+    )
+
+
+def hypothesis_lines(facts: dict) -> list[str]:
+    items = facts.get("hypotheses")
+    if not items:
+        return ["гипотезы Max Trade: снимок недоступен"]
+    lines = ["Число вёдер — порог накопления, не доказанная независимость."]
+    for name in HORIZONS:
+        item = items.get(name) or {}
+        buckets = item.get("buckets")
+        need = item.get("need", READY_EVENTS)
+        quantitative = None if buckets is None else int(buckets) >= int(need)
+        lines.append(
+            f"{esc(HYPOTHESIS_NAMES.get(name, name))}: вёдра "
+            f"{'нет данных' if buckets is None else buckets}/{need} · "
+            f"порог числа {flag(quantitative)} · "
+            f"срок {item.get('ready_days', ready_days(name))} сут · "
+            f"готовность {flag(item.get('ready'))}"
+        )
+    return lines
+
+
+def _poly_gate(row: dict, limit: int | None):
+    if limit is None:
+        return None
+    valid = row.get("valid_observations")
+    effective = row.get("effective_sample_size")
+    if valid is None or effective is None:
+        return None
+    return float(valid) >= limit and float(effective) >= limit
+
+
+def poly_lines(facts: dict) -> list[str]:
+    poly = facts.get("polymarket")
+    if not poly:
+        return ["Polymarket: снимок готовности недоступен"]
+    limits = facts.get("poly_limits")
+    valid_need = None if not limits else limits[0]
+    lines = []
+    protocols = {row.get("protocol_version"): row for row in poly.get("protocols") or []}
+    for name in ("ms-60", "ms-300"):
+        row = protocols.get(name)
+        if not row:
+            lines.append(f"{name}: нет данных")
+            continue
+        effective = row.get("effective_sample_size")
+        shown = "нет данных" if effective is None else f"{float(effective):.2f}"
+        grown = (facts.get("poly_growth") or {}).get(name)
+        growth = "нет данных" if grown is None else f"{grown} валидных"
+        lines.append(
+            f"<b>{name}</b> · эфф. выборка {shown} · "
+            f"порог {flag(_poly_gate(row, valid_need))} · "
+            f"готовность {flag(row.get('ready_to_evaluate'))} · "
+            f"прирост за окно {growth}"
+        )
+    for row in protocols.get("ms-60", {}).get("by_hypothesis") or []:
+        lines.append(_poly_hypothesis("60 с", row, valid_need))
+    for row in protocols.get("ms-300", {}).get("by_hypothesis") or []:
+        lines.append(_poly_hypothesis("300 с", row, valid_need))
+    known = {"MS01", "MS02", "MS03", "MS04", "MS05", "MS06"}
+    for row in poly.get("hypotheses") or []:
+        if row.get("hypothesis") in known:
+            continue
+        lines.append(_poly_hypothesis("протокол", row, valid_need))
+    window = facts.get("poly_growth_label")
+    if window:
+        lines.append(esc(window))
+    return lines
+
+
+def _poly_hypothesis(label: str, row: dict, valid_need: int | None) -> str:
+    effective = row.get("effective_sample_size")
+    shown = "нет данных" if effective is None else f"{float(effective):.2f}"
+    return (
+        f"{esc(row.get('hypothesis') or 'без имени')} {label}: эфф. {shown} · "
+        f"валидных {row.get('valid_observations') if row.get('valid_observations') is not None else 'нет данных'} · "
+        f"порог {flag(_poly_gate(row, valid_need))} · "
+        f"готовность {flag(row.get('ready_to_evaluate'))}"
+    )
+
+
+def freshness_lines(facts: dict) -> list[str]:
+    lines = []
+    trade_age = facts.get("trade_age_s")
+    lines.append(f"коллектор Bybit {dot(trade_age, facts.get('trade_up'))} {age_text(trade_age)}")
+    book_age = facts.get("poly_book_age_s")
+    lines.append(f"книга Polymarket {dot(book_age, facts.get('poly_up'))} {age_text(book_age)}")
+    seconds = ((facts.get("polymarket") or {}).get("bybit_seconds") or {}).get("symbols") or {}
+    if not seconds:
+        lines.append("секунды Bybit: нет данных")
+    for symbol, item in sorted(seconds.items()):
+        age = item.get("age_s")
+        usable = item.get("usable_for_horizon_60")
+        lines.append(f"{esc(symbol)} {age_text(age)} · для 60 с {flag(usable)}")
+    minute = (facts.get("polymarket") or {}).get("bybit_freshness") or {}
+    if minute.get("samples") is None:
+        lines.append("минутный Bybit: нет данных")
+    else:
+        within5 = minute.get("pct_within_5s")
+        within15 = minute.get("pct_within_15s")
+        lines.append(
+            f"минутный Bybit: ≤5 с {share(within5)}, "
+            f"≤15 с {share(within15)}, "
+            f"образцов {minute.get('samples')}"
+        )
+    if facts.get("snapshot_stale"):
+        lines.append("локальный снимок устарел, цифры не заменялись")
+    return lines
+
+
+def resource_lines(facts: dict) -> list[str]:
+    resources = facts.get("resources") or {}
+    load = resources.get("loadavg")
+    load_text = "нет данных" if not load else " / ".join(str(item) for item in load[:3])
+    ram = resources.get("mem_available_gb")
+    disk = resources.get("disk_free_gb")
+    trade = facts.get("trade_growth")
+    poly = facts.get("poly_growth_bytes")
+    if trade is None or poly is None:
+        total = "сумма не складывается: нет обеих величин"
+    else:
+        total = size_text(trade + poly)
+    return [
+        f"CPU load {esc(load_text)}",
+        f"RAM доступно {('нет данных' if ram is None else f'{float(ram):.2f} ГБ')}",
+        f"диск свободен {('нет данных' if disk is None else f'{float(disk):.2f} ГБ')}",
+        f"данные Max Trade за сутки {size_text(trade)} (каталоги и архив)",
+        f"данные Max Poly за сутки {size_text(poly)} (каталог data)",
+        f"суммарный прирост {total}",
+    ]
+
+
+def stage_lines(facts: dict) -> list[str]:
+    lines = []
+    for row in facts.get("quality_windows") or []:
+        if row.get("due_reached"):
+            continue
+        lines.append(f"окно качества {esc(row.get('name'))}: {when(row.get('due'))}")
+    started = facts.get("research_started")
+    if started:
+        moment = datetime.fromtimestamp(int(started), DUBAI)
+        lines.append(f"14 суток Max Trade: {stamp(moment + timedelta(days=14))}")
+        lines.append(f"90 суток ликвидаций: {stamp(moment + timedelta(days=90))}")
+    else:
+        lines.append("срок Max Trade: нет отметки старта")
+    first = facts.get("poly_first_unix")
+    if first:
+        lines.append(f"14 суток Polymarket: {stamp(datetime.fromtimestamp(float(first), DUBAI) + timedelta(days=14))}")
+    else:
+        lines.append("срок Polymarket: нет первого наблюдения")
+    return lines or ["этапы: нет данных"]
+
+
+def error_lines(facts: dict) -> list[str]:
+    errors = facts.get("errors")
+    if errors is None:
+        return ["ошибки за сутки: журнал недоступен"]
+    if not errors:
+        return ["ошибок с отметкой времени за сутки нет"]
+    lines = []
+    for item in errors[:8]:
+        lines.append(esc(item))
+    return lines
+
+
+def collector_lines(facts: dict) -> list[str]:
+    rows = facts.get("collectors")
+    if rows is None:
+        return ["коллекторы: проверка недоступна"]
+    lines = []
+    for key, title in COLLECTORS.items():
+        row = rows.get(key)
+        if row is None:
+            lines.append(f"⚪ {esc(title)}: нет данных")
+            continue
+        if row.get("age_s") is None and row.get("up") is True:
+            detail = "процесс есть"
+        elif row.get("up") is False:
+            detail = "процесс не найден"
+        else:
+            detail = age_text(row.get("age_s"))
+        lines.append(f"{dot(row.get('age_s'), row.get('up'))} {esc(title)} · {detail}")
+    return lines
+
+
+def daily_sections(facts: dict) -> list[str]:
+    moment = facts.get("now") or datetime.now(DUBAI)
+    paper = facts.get("paper") or {}
+    stale = bool(facts.get("snapshot_stale")) or facts.get("paper") is None
+    header = [
+        f"<b>{esc(stamp(moment))}</b>",
+        f"{dot(facts.get('trade_age_s'), facts.get('trade_up'))} Max Trade Lab",
+        f"{dot(facts.get('poly_book_age_s'), facts.get('poly_up'))} Max Poly Lab",
+    ]
+    if facts.get("paper") is None:
+        header.append("бумажные счета: снимок недоступен")
+    main = []
+    for name in MAIN:
+        book = None if paper is None else paper.get(name)
+        if book is not None and stale:
+            book = dict(book)
+            book["stale"] = True
+        found = (facts.get("day_pnl") or {}).get(name)
+        day = found if found is not None else (None, 0)
+        prior = (facts.get("prior_close") or {}).get(name)
+        main.append(account_block(name, book, day[0], day[1], prior))
+    controls = ["<b>Отрицательный контроль</b>"]
+    for name in CONTROLS:
+        controls.append(control_line(name, None if paper is None else paper.get(name)))
+    arb = (facts.get("polymarket") or {}).get("arbitrage") or {}
+    after = arb.get("after_all_costs") if facts.get("polymarket") else None
+    mm = ((facts.get("polymarket") or {}).get("mm02") or {}).get("depth_confirmed_executions") if facts.get("polymarket") else None
+    confirmed = facts.get("confirmed_profitable")
+    confirmed_text = "нет данных" if confirmed is None else str(len(confirmed))
+    sections = [
+        "\n".join(header),
+        "\n".join(main),
+        "\n".join(controls),
+        "<b>Гипотезы Max Trade</b>\n" + "\n".join(hypothesis_lines(facts)),
+        "<b>Polymarket</b>\n" + "\n".join(poly_lines(facts)),
+        "\n".join([
+            "<b>Арбитраж и маркетмейкинг</b>",
+            f"после комиссий на валидной книге: {'нет данных' if after is None else after}",
+            f"подтверждённых виртуальных исполнений: {'нет данных' if mm is None else mm}",
+            "Доходность незавершённых исследований не считалась.",
+        ]),
+        "<b>Коллекторы</b>\n" + "\n".join(collector_lines(facts)),
+        "<b>Ошибки и переподключения за сутки</b>\n" + "\n".join(error_lines(facts)),
+        "<b>Свежесть</b>\n" + "\n".join(freshness_lines(facts)),
+        "<b>Ресурсы</b>\n" + "\n".join(resource_lines(facts)),
+        "<b>Ближайшие этапы</b>\n" + "\n".join(stage_lines(facts)),
+        f"<b>Подтверждённых прибыльных стратегий: {esc(confirmed_text)}</b>\n"
+        "Незавершённые исследования не оценивались.",
+    ]
+    return sections
+
+
+def pack(sections: list[str], limit: int = LIMIT) -> list[str]:
+    messages: list[str] = []
+    current = ""
+    for section in sections:
+        block = section.strip()
+        if not block:
+            continue
+        pieces = [block] if len(block) <= limit else _split(block, limit)
+        for piece in pieces:
+            if current and len(current) + 2 + len(piece) > limit:
+                messages.append(current)
+                current = piece
+            else:
+                current = piece if not current else current + "\n\n" + piece
+    if current:
+        messages.append(current)
+    return messages
+
+
+def _split(block: str, limit: int) -> list[str]:
+    parts: list[str] = []
+    current = ""
+    for line in block.split("\n"):
+        if len(line) > limit:
+            if current:
+                parts.append(current)
+                current = ""
+            for start in range(0, len(line), limit):
+                parts.append(line[start:start + limit])
+            continue
+        if current and len(current) + 1 + len(line) > limit:
+            parts.append(current)
+            current = line
+        else:
+            current = line if not current else current + "\n" + line
+    if current:
+        parts.append(current)
+    return parts
+
+
+def daily_messages(facts: dict) -> list[str]:
+    return pack(daily_sections(facts))
+
+
+def command_messages(command: str, facts: dict) -> list[str]:
+    sections = daily_sections(facts)
+    picked = {
+        "status": [sections[0], sections[6], sections[8]],
+        "pnl": [sections[1], sections[2]],
+        "trade": [sections[3]],
+        "poly": [sections[4], sections[5]],
+        "research": [sections[3], sections[4], sections[10], sections[11]],
+        "health": [sections[6], sections[7], sections[8], sections[9]],
+        "report": sections,
+        "errors": [sections[7]],
+    }
+    if command not in picked:
+        names = " ".join(f"/{item}" for item in COMMANDS)
+        return [f"Неизвестная команда. Доступны: {names}. Команды только читают данные."]
+    return pack(picked[command])
+
+
+def _remember(state: dict, signature: str, now: float, cooldown: float) -> bool:
+    sent = state.setdefault("signatures", {})
+    last = sent.get(signature)
+    if last is not None and now - float(last) < cooldown:
+        return False
+    sent[signature] = now
+    return True
+
+
+def plan_alerts(state: dict, obs: dict) -> list[dict]:
+    """New monitoring alerts. State is updated and kept across restarts."""
+    now = float(obs.get("now") or 0)
+    alerts = []
+    seen = state.get("paper_seen")
+    trades = obs.get("paper_trades") or {}
+    if seen is None:
+        state["paper_seen"] = {name: [row["key"] for row in rows] for name, rows in trades.items()}
+    else:
+        for name, rows in trades.items():
+            known = set(seen.get(name) or [])
+            title = MAIN.get(name, name)
+            for row in rows:
+                if row["key"] in known:
+                    continue
+                known.add(row["key"])
+                alerts.append({
+                    "kind": f"paper_{name}",
+                    "html": True,
+                    "text": (
+                        f"📗 <b>{esc(title)}</b> · {esc(row.get('symbol'))} · {esc(row.get('direction'))}\n"
+                        f"PnL после издержек {money(row.get('pnl'))}\n"
+                        f"Баланс {plain_money(row.get('equity'))}"
+                    ),
+                })
+            seen[name] = sorted(known)
+        state["paper_seen"] = seen
+    stops = state.setdefault("stops_sent", [])
+    for name, reason in (obs.get("stopped") or {}).items():
+        if not reason:
+            continue
+        signature = f"stop:{name}:{reason}"
+        if signature in stops:
+            continue
+        stops.append(signature)
+        alerts.append({
+            "kind": "paper_stop",
+            "html": True,
+            "text": f"🛑 <b>{esc(MAIN.get(name, name))}</b>\nстоп бумажного счёта: {esc(reason)}",
+        })
+    ready_sent = state.setdefault("poly_ready_sent", [])
+    for item in obs.get("poly_ready") or []:
+        signature = f"poly:{item.get('protocol')}:{item.get('hypothesis')}"
+        if signature in ready_sent:
+            continue
+        ready_sent.append(signature)
+        alerts.append({
+            "kind": "poly_ready",
+            "html": True,
+            "text": (
+                f"📗 Гипотеза {esc(item.get('hypothesis'))} {esc(item.get('protocol'))} "
+                "достигла всех записанных критериев готовности. "
+                "Доходность не считалась."
+            ),
+        })
+    collectors = obs.get("collectors")
+    if collectors is not None:
+        down = set()
+        reasons = {}
+        for name, row in collectors.items():
+            age = row.get("age_s")
+            if row.get("up") is False:
+                down.add(name)
+                reasons[name] = "процесс не найден"
+            elif age is not None and age > SILENCE_SECONDS:
+                down.add(name)
+                reasons[name] = f"нет свежих данных {age_text(age)}"
+        previous = set(state.get("collectors_down") or [])
+        for name in sorted(down - previous):
+            alerts.append({
+                "kind": "collector_down",
+                "html": True,
+                "text": f"🔴 <b>{esc(COLLECTORS.get(name, name))}</b>\n{esc(reasons[name])}",
+            })
+        for name in sorted(previous - down):
+            alerts.append({
+                "kind": "collector_up",
+                "html": True,
+                "text": f"🟢 <b>{esc(COLLECTORS.get(name, name))}</b>\nданные снова идут",
+            })
+        state["collectors_down"] = sorted(down)
+    groups: dict[str, list] = {}
+    window_start = now - REPEAT_WINDOW
+    for row in obs.get("connection_closes") or []:
+        moment = row.get("t")
+        if moment is None or float(moment) < window_start:
+            continue
+        groups.setdefault(str(row.get("code") or "без кода"), []).append(row)
+    for code, rows in groups.items():
+        if len(rows) < REPEAT_COUNT:
+            continue
+        if not _remember(state, f"conn:{code}", now, REPEAT_COOLDOWN):
+            continue
+        restored = sum(1 for row in rows if row.get("recovered"))
+        alerts.append({
+            "kind": "connection_repeat",
+            "html": True,
+            "text": (
+                f"🟡 Повторы соединения: код {esc(code)}, {len(rows)} за час. "
+                f"С восстановлением книги: {restored}. "
+                "Короткие единичные разрывы не присылаются."
+            ),
+        })
+    ram = obs.get("ram_gb")
+    day = obs.get("day")
+    if ram is not None and float(ram) < 1 and state.get("ram_noted") != day:
+        state["ram_noted"] = day
+        alerts.append({
+            "kind": "ram",
+            "html": False,
+            "text": f"Доступная память меньше 1 ГБ: {float(ram):.2f} ГБ.",
+        })
+    disk = obs.get("disk_free_gb")
+    if disk is not None and float(disk) < 50 and state.get("disk_event") != day:
+        state["disk_event"] = day
+        alerts.append({
+            "kind": "disk_free",
+            "html": False,
+            "text": f"Свободный диск меньше 50 ГБ: {float(disk):.2f} ГБ.",
+        })
+    return alerts
+
+
+def _csv_rows(path: Path) -> list[dict]:
+    import csv
+    if not path.exists():
+        return []
+    with path.open(encoding="utf-8") as handle:
+        return list(csv.DictReader(handle))
+
+
+def _age(now: float, moment) -> float | None:
+    if moment is None:
+        return None
+    try:
+        return max(0.0, now - float(moment))
+    except (TypeError, ValueError):
+        return None
+
+
+def runtime_observation(research: Path, now: float, collectors: dict | None) -> dict:
+    """Light facts for alerts. Does not score research."""
+    trades = {}
+    stopped = {}
+    for name in MAIN:
+        rows = _csv_rows(research / "paper" / name / "trades.csv")
+        state = _load(research / "paper" / name / "state.json") or {}
+        trades[name] = [{
+            "key": trade_key(row),
+            "symbol": row.get("symbol"),
+            "direction": direction_label(row.get("direction")),
+            "pnl": None if row.get("pnl") in (None, "") else float(row["pnl"]),
+            "equity": None if row.get("equity") in (None, "") else float(row["equity"]),
+        } for row in rows]
+        stopped[name] = state.get("stopped")
+    closes = []
+    gap_path = POLY_ROOT / "data" / "iter10" / "gaps.jsonl"
+    for row in _rows(gap_path):
+        if row.get("class") != "connection_lost" or row.get("duration_s") is None:
+            continue
+        start = row.get("start_unix")
+        if start is None or now - float(start) > REPEAT_WINDOW:
+            continue
+        closes.append({
+            "code": row.get("close_code"),
+            "t": float(start),
+            "recovered": row.get("book_restored_unix") is not None or row.get("end_unix") is not None,
+        })
+    poly_ready = []
+    day = datetime.fromtimestamp(now, DUBAI).strftime("%Y-%m-%d")
+    readiness = _load(POLY_ROOT / "data" / "iter10" / f"readiness-{day}.json") or {}
+    for view in readiness.get("protocols") or []:
+        if view.get("ready_to_evaluate"):
+            poly_ready.append({"hypothesis": view.get("protocol_version"), "protocol": view.get("protocol_version")})
+        for item in view.get("by_hypothesis") or []:
+            if item.get("ready_to_evaluate"):
+                poly_ready.append({"hypothesis": item.get("hypothesis"), "protocol": view.get("protocol_version")})
+    status = _load(research / "forward" / "status.json") or {}
+    mem = _mem_available()
+    usage = _disk_free(research)
+    return {
+        "now": now,
+        "day": day,
+        "paper_trades": trades,
+        "stopped": stopped,
+        "connection_closes": closes,
+        "collectors": collectors,
+        "poly_ready": poly_ready,
+        "ram_gb": mem,
+        "disk_free_gb": usage,
+        "trade_age_s": _age(now, status.get("asof")),
+    }
+
+
+def _mem_available():
+    path = Path("/proc/meminfo")
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            key, _, rest = line.partition(":")
+            if key == "MemAvailable":
+                return int(rest.strip().split()[0]) / 1024 / 1024
+    except OSError:
+        return None
+    return None
+
+
+def _disk_free(path: Path):
+    import shutil
+    try:
+        return shutil.disk_usage(path).free / 1024 ** 3
+    except OSError:
+        return None
+
+
+def _monitor_prior(research: Path, now: float) -> dict:
+    path = research / "forward" / "monitor_samples.jsonl"
+    rows = [row for row in _rows(path)]
+    prior = [row for row in rows if row.get("t") is not None and now - float(row["t"]) >= 86400 * 0.8]
+    if not prior:
+        return {}
+    return max(prior, key=lambda row: row["t"])
+
+
+def _poly_observation_growth(now: float) -> tuple[dict, str | None]:
+    path = POLY_ROOT / "data" / "iter10" / "observations.jsonl"
+    if not path.exists():
+        return {}, "прирост Polymarket: журнал наблюдений недоступен"
+    counts = {"ms-60": 0, "ms-300": 0}
+    earliest = None
+    latest = None
+    for row in _rows(path):
+        moment = row.get("signal_receive")
+        if moment is None:
+            continue
+        moment = float(moment)
+        earliest = moment if earliest is None else min(earliest, moment)
+        latest = moment if latest is None else max(latest, moment)
+        if now - moment > 86400 or not row.get("valid"):
+            continue
+        horizon = row.get("horizon_seconds")
+        key = "ms-60" if horizon == 60 else "ms-300" if horizon == 300 else None
+        if key:
+            counts[key] += 1
+    if earliest is None:
+        return counts, "прирост Polymarket: в журнале нет времени сигнала"
+    if now - earliest < 86400 * 0.8:
+        start = datetime.fromtimestamp(earliest, DUBAI)
+        return counts, f"окно прироста короче суток: журнал с {stamp(start)}"
+    return counts, None
+
+
+def _samples(research: Path) -> list[dict]:
+    path = research / "forward" / "disk_samples.jsonl"
+    return [row for row in _rows(path)]
+
+
+def report_facts(research: Path, now: float | None = None, collectors: dict | None = None) -> dict:
+    moment = datetime.fromtimestamp(now, DUBAI) if now else datetime.now(DUBAI)
+    unix = moment.timestamp()
+    latest = _load(research / "forward" / "reports" / "latest.json")
+    generated = None
+    if latest and latest.get("generated_at"):
+        try:
+            generated = datetime.fromisoformat(latest["generated_at"])
+        except ValueError:
+            generated = None
+    stale = generated is None or abs((moment - generated.astimezone(DUBAI)).total_seconds()) > SILENCE_SECONDS
+    paper = None if latest is None else latest.get("paper")
+    day_pnl = {}
+    if paper is not None:
+        for name in list(MAIN) + list(CONTROLS):
+            rows = _csv_rows(research / "paper" / name / "trades.csv")
+            day_pnl[name] = closed_pnl_since(rows, unix - 86400)
+    prior = _monitor_prior(research, unix)
+    prior_close = {}
+    for name, item in (prior.get("close") or {}).items():
+        prior_close[name] = item
+    status = _load(research / "forward" / "status.json") or {}
+    poly_status = _load(POLY_ROOT / "data" / "iter10" / "status.json") or {}
+    scanner = _load(POLY_ROOT / "data" / "iter5" / "live" / "status.json") or {}
+    growth, growth_label = _poly_observation_growth(unix)
+    errors = _day_errors(research, unix)
+    limits = poly_limits()
+    samples = _samples(research)
+    polymarket = None if latest is None else latest.get("polymarket")
+    first = None
+    if polymarket:
+        for view in polymarket.get("protocols") or []:
+            if view.get("first_signal_unix"):
+                first = view.get("first_signal_unix")
+                break
+    return {
+        "now": moment,
+        "paper": paper,
+        "hypotheses": None if latest is None else latest.get("hypotheses"),
+        "polymarket": polymarket,
+        "resources": None if latest is None else latest.get("resources"),
+        "quality_windows": None if latest is None else latest.get("quality_windows"),
+        "snapshot_stale": bool(latest is None or stale),
+        "day_pnl": day_pnl,
+        "prior_close": prior_close,
+        "trade_growth": growth_bytes(samples, unix, "bytes"),
+        "poly_growth_bytes": growth_bytes(samples, unix, "poly_bytes"),
+        "poly_growth": growth,
+        "poly_growth_label": growth_label,
+        "poly_limits": limits,
+        "errors": errors,
+        "collectors": collectors,
+        "research_started": status.get("started"),
+        "poly_first_unix": first,
+        "trade_age_s": _age(unix, status.get("asof")),
+        "trade_up": None if not collectors else (collectors.get("forward") or {}).get("up"),
+        "poly_book_age_s": _age(unix, poly_status.get("last_book_receive")),
+        "poly_up": None if not collectors else (collectors.get("poly-iter10") or {}).get("up"),
+        "scanner_age_s": _age(unix, scanner.get("asof_unix")),
+        "confirmed_profitable": [],
+    }
+
+
+def _day_errors(research: Path, now: float) -> list[str]:
+    lines = []
+    counts: dict[str, int] = {}
+    restored = 0
+    total = 0
+    for row in _rows(POLY_ROOT / "data" / "iter10" / "gaps.jsonl"):
+        if row.get("class") != "connection_lost" or row.get("duration_s") is None:
+            continue
+        start = row.get("start_unix")
+        if start is None or now - float(start) > 86400:
+            continue
+        total += 1
+        code = str(row.get("close_code") or "без кода")
+        counts[code] = counts.get(code, 0) + 1
+        if row.get("book_restored_unix") is not None:
+            restored += 1
+    if total:
+        rendered = ", ".join(f"{code}: {count}" for code, count in sorted(counts.items()))
+        lines.append(f"Polymarket, закрытия с длительностью: {total} ({rendered}), книг восстановлено {restored}")
+    external: dict[str, int] = {}
+    available = False
+    for row in _rows(POLY_ROOT / "data" / "iter10" / "external.jsonl"):
+        available = True
+        moment = row.get("receive_unix")
+        if moment is None or now - float(moment) > 86400 or row.get("ok") is not False:
+            continue
+        source = str(row.get("source") or "источник")
+        external[source] = external.get(source, 0) + 1
+    if not available and not (POLY_ROOT / "data" / "iter10" / "external.jsonl").exists():
+        lines.append("внешние источники: журнал недоступен")
+    for source, count in sorted(external.items()):
+        lines.append(f"{source}: ошибок {count}")
+    alert_path = research / "forward" / "alerts.jsonl"
+    for row in _rows(alert_path):
+        moment = row.get("t")
+        if moment is None or now - float(moment) > 86400:
+            continue
+        text = str(row.get("text") or "").split("\n", 1)[0][:180]
+        lines.append(f"сторож: {text}")
+    status = _load(research / "forward" / "status.json") or {}
+    reconnects = status.get("reconnects")
+    if isinstance(reconnects, dict):
+        lines.append(
+            "переподключения коллектора Bybit с запуска процесса, не за сутки: "
+            + ", ".join(f"{key} {value}" for key, value in sorted(reconnects.items()))
+        )
+    return lines
+
+
+def record_monitor(research: Path, now: float) -> None:
+    """Hourly close-equity and bucket snapshot. Used only for the next day's delta."""
+    path = research / "forward" / "monitor_samples.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        last = [row for row in _rows(path)]
+        if last and now - float(last[-1].get("t") or 0) < 3600:
+            return
+    latest = _load(research / "forward" / "reports" / "latest.json") or {}
+    close = {}
+    for name, book in (latest.get("paper") or {}).items():
+        close[name] = book.get("estimated_liquidation_value")
+    buckets = {name: (latest.get("hypotheses") or {}).get(name, {}).get("buckets") for name in HORIZONS}
+    row = {"t": int(now), "close": close, "buckets": buckets}
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(row, ensure_ascii=False) + "\n")
