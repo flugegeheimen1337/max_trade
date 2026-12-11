@@ -19,7 +19,9 @@ from collections import deque
 from datetime import UTC, datetime
 from pathlib import Path
 
+from research.coverage_gap import GAP_REASON, TORN_REASON, note_collection_gap, note_resume
 from research.forward_io import BatchWriter, TradeIndex
+from research.jsonl_recover import append_quarantine, recover_tail, scan_jsonl
 from research.forward_rules import (
     BUCKET_SECONDS,
     DEPTH_SYMBOLS,
@@ -100,10 +102,15 @@ class Recorder:
         self.signals = dict(self.outcomes)
         self.announced: set[str] = set()
         self.last_status = -1
+        self.quarantined = 0
+        self._gap = False
+        self._resumed = True
+        self._coverage_loaded = False
         self.out.mkdir(parents=True, exist_ok=True)
         self._restore()
 
     def market(self, message: dict, received: float) -> None:
+        self._note_resume(received)
         self.last_rx["market"] = received
         self.stall_open["market"] = False
         self.messages["market"] += 1
@@ -116,6 +123,7 @@ class Recorder:
             self.drain()
 
     def book(self, message: dict, received: float) -> None:
+        self._note_resume(received)
         self.last_rx["book"] = received
         self.stall_open["book"] = False
         topic = str(message.get("topic") or "")
@@ -347,6 +355,7 @@ class Recorder:
             "rss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
             "rss_current_mb": _current_rss_mb(),
             "pid": os.getpid(),
+            "quarantined_lines": self.quarantined,
         }
         (self.out / "status.json").write_text(json.dumps(status, indent=1) + "\n", encoding="utf-8")
 
@@ -390,6 +399,10 @@ class Recorder:
                     self.signals[name] = int(count)
             self.stale_gaps = int(status.get("quote_gaps") or 0)
             self.late_seconds = int(status.get("late_seconds") or 0)
+            asof = int(status.get("asof") or 0)
+            if asof and int(time.time()) - asof > 3:
+                self._gap = True
+                self.last_closed = asof
             for name, count in (status.get("socket_stalls") or {}).items():
                 if name in self.stalls:
                     self.stalls[name] = int(count)
@@ -411,6 +424,7 @@ class Recorder:
         day = datetime.now(UTC).strftime("%Y-%m-%d")
         self._open_trade_index(self.out / "trades" / f"{day}.jsonl")
         self._load_suppress(self.out / "signals" / f"{day}.jsonl")
+        self._load_coverage()
         for name, values in self.buckets.items():
             self.outcomes[name] = max(self.outcomes[name], len(values))
 
@@ -430,7 +444,7 @@ class Recorder:
                     self.buckets[item["hypothesis"]].add(int(second) // BUCKET_SECONDS)
 
     def _open_trade_index(self, path: Path) -> None:
-        """Load every stored trade id, including ones older than any file tail."""
+        """Load every stored trade id. Decode the tail as UTF-8."""
         path.parent.mkdir(parents=True, exist_ok=True)
         if self._index is not None and self._id_day != path.stem:
             self._index.commit()
@@ -448,27 +462,40 @@ class Recorder:
                 offset = 0
         if not path.exists():
             return
+        report = recover_tail(path)
+        if report["torn"]:
+            print(
+                f"saved torn tail {report['bytes']} bytes sha256 {report['sha256']} -> {report['saved']}",
+                flush=True,
+            )
         size = path.stat().st_size
         if offset > size or offset < 0:
             offset = 0
-        with path.open("rb") as handle:
-            if offset:
-                handle.seek(max(0, offset - 1))
-                if handle.read(1) != b"\n":
-                    handle.readline()
-            while True:
-                raw = handle.readline()
-                if not raw:
-                    break
-                try:
-                    item = json.loads(raw)
-                except json.JSONDecodeError:
-                    continue
+
+        def on_line(kind, item, detail, start, raw):
+            if kind == "record" and item is not None:
                 trade_id = item.get("id")
                 if trade_id:
                     self._index.remember_existing(str(trade_id))
+                return
+            if kind in ("invalid", "undecodable"):
+                self._quarantine(path, kind, start, raw, detail)
+
+        classified = scan_jsonl(path, offset, on_line)
         self._index.commit()
-        offset_path.write_text(str(size), encoding="utf-8")
+        offset_path.write_text(str(classified), encoding="utf-8")
+        if not self._gap:
+            return
+        last_ms = report.get("last_received_ms")
+        if not isinstance(last_ms, int):
+            last_ms = self.last_closed * 1000
+        self.last_closed = max(self.last_closed, last_ms // 1000)
+        note_collection_gap(
+            self.out / "uncovered.json",
+            last_ms,
+            TORN_REASON if report["torn"] else GAP_REASON,
+        )
+        self._resumed = False
 
     def _trade_seen(self, trade_id: str) -> bool:
         day = datetime.now(UTC).strftime("%Y-%m-%d")
@@ -488,21 +515,70 @@ class Recorder:
         if path.exists():
             path.with_name(self._id_day + ".off").write_text(str(path.stat().st_size), encoding="utf-8")
 
+    def _quarantine(self, path: Path, kind: str, start: int, raw: bytes, detail: str) -> None:
+        self.quarantined += 1
+        append_quarantine(path, kind, start, raw, detail)
+        print(f"quarantine {path.name} {kind} offset {start} {detail}", flush=True)
+
+    def _note_resume(self, received: float) -> None:
+        if self._resumed:
+            return
+        self._resumed = True
+        note_resume(self.out / "uncovered.json", int(received * 1000))
+
     def _load_suppress(self, path: Path) -> None:
         if not path.exists():
             return
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if not line.strip():
-                continue
-            try:
-                item = json.loads(line)
-            except json.JSONDecodeError:
-                continue
+
+        def on_line(kind, item, detail, start, raw):
+            if kind in ("invalid", "undecodable"):
+                self._quarantine(path, kind, start, raw, detail)
+                return
+            if kind != "record" or item is None:
+                return
             state = self.states.get(item.get("symbol"))
             if state is None:
-                continue
-            name = item["hypothesis"]
-            state.suppress[name] = max(state.suppress.get(name, 0), int(item["due_second"]))
+                return
+            name = item.get("hypothesis")
+            due = item.get("due_second")
+            if not name or due is None:
+                return
+            state.suppress[name] = max(state.suppress.get(name, 0), int(due))
+
+        scan_jsonl(path, 0, on_line)
+
+    def _load_coverage(self) -> None:
+        """Keep the hours already stored. A restart must not replace them."""
+        day = datetime.now(UTC).strftime("%Y-%m-%d")
+        path = self.out / "quality" / f"hourly-{day}-{PERIOD}.json"
+        if not path.exists():
+            self._coverage_loaded = True
+            return
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError, OSError) as error:
+            print(f"quality file not loaded {error!r}", flush=True)
+            return
+        if payload.get("period") != PERIOD:
+            print("quality file left untouched: different period", flush=True)
+            return
+        names = (
+            "seconds", "fresh", "trade", "liq", "depth",
+            "liq_fresh", "trade_fresh", "spike", "spike_fresh",
+            "jump", "jump_fresh",
+        )
+        for symbol, hours in (payload.get("hourly") or {}).items():
+            dest = self.hourly.setdefault(symbol, {})
+            for key, counts in hours.items():
+                dest[int(key)] = {name: int(counts.get(name) or 0) for name in names}
+        for symbol, groups in (payload.get("volatility") or {}).items():
+            dest = self.volatility.setdefault(symbol, {})
+            for name, counts in groups.items():
+                dest[name] = {
+                    "seconds": int(counts.get("seconds") or 0),
+                    "fresh": int(counts.get("fresh") or 0),
+                }
+        self._coverage_loaded = True
 
     def _append(self, kind: str, row: dict) -> None:
         day = datetime.now(UTC).strftime("%Y-%m-%d")
@@ -575,6 +651,9 @@ class Recorder:
                 break
 
     def _write_coverage(self) -> None:
+        if not self._coverage_loaded:
+            print("quality file left untouched", flush=True)
+            return
         folder = self.out / "quality"
         folder.mkdir(parents=True, exist_ok=True)
         day = datetime.now(UTC).strftime("%Y-%m-%d")

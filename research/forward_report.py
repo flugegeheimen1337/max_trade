@@ -181,7 +181,7 @@ def count_lines(folder: Path) -> dict[str, int]:
     if not folder.exists():
         return counts
     for path in sorted(folder.glob("*.jsonl")):
-        counts[path.name] = sum(1 for _ in path.open(encoding="utf-8"))
+        counts[path.name] = sum(1 for _ in path.open("rb"))
     return counts
 
 
