@@ -493,6 +493,14 @@ def render(report: dict) -> str:
                 f"эффективный размер {view.get('effective_sample_size')}, "
                 f"готовность {view.get('ready_to_evaluate')}."
             )
+            for item in view.get("by_hypothesis") or []:
+                lines.append(
+                    f"  - {item.get('hypothesis')}: сигналов {item.get('signals')}, "
+                    f"валидных {item.get('valid_observations')}, "
+                    f"независимых событий {item.get('independent_events')}, "
+                    f"эффективный размер {item.get('effective_sample_size')}, "
+                    f"готовность {item.get('ready_to_evaluate')}."
+                )
         for name, lag in (poly.get("signal_to_result_s") or {}).items():
             lines.append(
                 f"- {name}: время от сигнала до результата, с, n={lag.get('n')}, "
@@ -508,8 +516,22 @@ def render(report: dict) -> str:
         reconnects = poly.get("reconnects") or {}
         if reconnects:
             lines.append(
-                f"- Переподключений {reconnects.get('closes')}, "
-                f"длительность p50 с {reconnects.get('p50_s')}."
+                f"- Закрытия после исправления PING: {reconnects.get('closes')}, "
+                f"коды {reconnects.get('close_codes')}, "
+                f"с текущего запуска {(poly.get('reconnects_this_process') or {}).get('closes')}."
+            )
+        seconds = poly.get("bybit_seconds") or {}
+        for symbol, item in sorted((seconds.get("symbols") or {}).items()):
+            lines.append(
+                f"- Bybit секунда {symbol}: возраст {item.get('age_s')}, "
+                f"60 с {item.get('usable_for_horizon_60')}, 300 с {item.get('usable_for_horizon_300')}."
+            )
+        mm = poly.get("mm02") or {}
+        if mm:
+            lines.append(
+                f"- MM02: накоплено {mm.get('queue_observations')}, "
+                f"текущий процесс {mm.get('session_queue_observations')}, "
+                f"подтверждено {mm.get('depth_confirmed_executions')}."
             )
         for source, item in sorted((poly.get("external") or {}).items()):
             lines.append(f"- {source}: удачных {item.get('ok')}, ошибок {item.get('error')}.")
