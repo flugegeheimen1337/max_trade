@@ -392,7 +392,7 @@ def test_telegram_file_sends_disk_and_keeper_warnings(tmp_path, monkeypatch):
             seen.append((self.path, self.rfile.read(length)))
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(b"{}")
+            self.wfile.write(b'{"ok": true}')
 
         def log_message(self, format, *args):
             return

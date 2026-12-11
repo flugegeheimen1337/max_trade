@@ -21,6 +21,17 @@ from zoneinfo import ZoneInfo
 
 from research.forward_report import disk_forecast, write
 from research.quality_horizon import register_window, write_if_due
+from research.forward_rules import ready_days
+from research.telegram_notes import (
+    POLY_ROOT,
+    chat_allowed,
+    daily_messages,
+    plan_alerts,
+    record_monitor,
+    reply_for,
+    report_facts,
+    runtime_observation,
+)
 
 DUBAI = ZoneInfo("Asia/Dubai")
 TELEGRAM_URL = "https://api.telegram.org/bot{token}/sendMessage"
@@ -66,8 +77,43 @@ def telegram_credentials(research: Path) -> tuple[str, str] | None:
     return None
 
 
-def send_telegram(token: str, chat: str, text: str, opener=None) -> bool:
-    body = json.dumps({"chat_id": chat, "text": text[:4000]}).encode()
+def telegram_chats(research: Path) -> tuple[str, list[str]] | None:
+    """Token and every allowed chat. Values are not logged."""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    raw = [os.environ.get("TELEGRAM_CHAT_ID", ""), os.environ.get("TELEGRAM_CHAT_IDS", "")]
+    path = research / "telegram.env"
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            if key.strip() == "TELEGRAM_BOT_TOKEN" and not token:
+                token = value.strip()
+            if key.strip() in ("TELEGRAM_CHAT_ID", "TELEGRAM_CHAT_IDS"):
+                raw.append(value)
+    chats = []
+    for piece in raw:
+        for item in str(piece).replace(";", ",").split(","):
+            item = item.strip()
+            if item and item not in chats:
+                chats.append(item)
+    if token and chats:
+        return token, chats
+    return None
+
+
+def broadcast(token: str, chats: list[str], text: str, opener=None, html_mode: bool = False) -> bool:
+    if not chats:
+        return False
+    return all(send_telegram(token, chat, text, opener=opener, html_mode=html_mode) for chat in chats)
+
+
+def send_telegram(token: str, chat: str, text: str, opener=None, html_mode: bool = False) -> bool:
+    payload = {"chat_id": chat, "text": text[:3900]}
+    if html_mode:
+        payload["parse_mode"] = "HTML"
+        payload["disable_web_page_preview"] = True
+    body = json.dumps(payload).encode()
     request = urllib.request.Request(
         TELEGRAM_URL.format(token=token),
         data=body,
@@ -76,11 +122,14 @@ def send_telegram(token: str, chat: str, text: str, opener=None) -> bool:
     opener = opener or urllib.request.urlopen
     try:
         with opener(request, timeout=20) as response:
-            response.read()
-        return True
-    except (OSError, urllib.error.URLError):
+            payload = json.loads(response.read().decode() or "{}")
+    except (OSError, urllib.error.URLError, json.JSONDecodeError, UnicodeError):
         print("telegram send failed", flush=True)
         return False
+    if not payload.get("ok"):
+        print("telegram send failed", flush=True)
+        return False
+    return True
 
 
 def acquire_keeper(path: Path):
@@ -99,7 +148,7 @@ def acquire_keeper(path: Path):
     return handle
 
 
-def record_alert(research: Path, kind: str, text: str) -> None:
+def record_alert(research: Path, kind: str, text: str, html: bool = False) -> None:
     path = research / "forward" / "alerts.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
@@ -111,7 +160,7 @@ def record_alert(research: Path, kind: str, text: str) -> None:
                 last = {}
             if last.get("kind") == kind and last.get("text") == text:
                 return
-    row = {"t": int(time.time()), "kind": kind, "text": text}
+    row = {"t": int(time.time()), "kind": kind, "text": text, "html": bool(html)}
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(row, ensure_ascii=False) + "\n")
 
@@ -163,7 +212,12 @@ def sample_disk(research: Path) -> None:
             except (json.JSONDecodeError, KeyError, TypeError):
                 pass
     used = sum(directory_bytes(research / name) for name in ("forward", "tape", "book", "archive"))
-    row = {"t": now, "bytes": used, "free": shutil.disk_usage(research).free}
+    row = {
+        "t": now,
+        "bytes": used,
+        "free": shutil.disk_usage(research).free,
+        "poly_bytes": directory_bytes(POLY_ROOT / "data"),
+    }
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(row) + "\n")
 
@@ -254,15 +308,86 @@ def archive_once(root: Path, research: Path) -> None:
         stamp.write_text(today + "\n", encoding="utf-8")
 
 
-def notify(research: Path) -> None:
-    credentials = telegram_credentials(research)
+def collector_presence() -> dict | None:
+    try:
+        commands = running_commands()
+        names = subprocess.check_output(["docker", "ps", "--format", "{{.Names}}"], text=True).split()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    found = {}
+    for name, needles, _argv in SERVICES:
+        found[name] = {"up": not service_missing(commands, needles), "age_s": None}
+    found["poly-iter10"] = {"up": any("max-poly-iter10" in name for name in names), "age_s": None}
+    found["poly-iter5"] = {"up": any("max-poly-iter5" in name for name in names), "age_s": None}
+    return found
+
+
+def _fill_ages(collectors: dict | None, research: Path, now: float) -> dict | None:
+    if collectors is None:
+        return None
+    status = {}
+    status_path = research / "forward" / "status.json"
+    if status_path.exists():
+        try:
+            status = json.loads(status_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            status = {}
+    if status.get("asof") is not None and "forward" in collectors:
+        collectors["forward"]["age_s"] = max(0.0, now - float(status["asof"]))
+    poly = POLY_ROOT / "data" / "iter10" / "status.json"
+    if poly.exists():
+        try:
+            payload = json.loads(poly.read_text(encoding="utf-8"))
+            if payload.get("last_book_receive") is not None and "poly-iter10" in collectors:
+                collectors["poly-iter10"]["age_s"] = max(0.0, now - float(payload["last_book_receive"]))
+        except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            pass
+    scanner = POLY_ROOT / "data" / "iter5" / "live" / "status.json"
+    if scanner.exists():
+        try:
+            payload = json.loads(scanner.read_text(encoding="utf-8"))
+            if payload.get("asof_unix") is not None and "poly-iter5" in collectors:
+                collectors["poly-iter5"]["age_s"] = max(0.0, now - float(payload["asof_unix"]))
+        except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            pass
+    return collectors
+
+
+def poll_updates(token: str, offset, opener=None):
+    base = TELEGRAM_URL.format(token=token).rsplit("/", 1)[0]
+    url = base + "/getUpdates?timeout=0"
+    if offset:
+        url += "&offset=" + str(int(offset))
+    request = urllib.request.Request(url)
+    opener = opener or urllib.request.urlopen
+    try:
+        with opener(request, timeout=20) as response:
+            payload = json.loads(response.read().decode())
+    except (OSError, urllib.error.URLError, json.JSONDecodeError, UnicodeError):
+        return [], offset
+    if not isinstance(payload, dict) or not payload.get("ok"):
+        return [], offset
+    updates = payload.get("result") or []
+    next_offset = offset
+    for item in updates:
+        update_id = item.get("update_id")
+        if update_id is not None:
+            next_offset = int(update_id) + 1
+    return updates, next_offset
+
+
+def notify(research: Path, collectors: dict | None = None, opener=None, now: datetime | None = None) -> None:
+    credentials = telegram_chats(research)
     state = _notify(research)
-    dubai = datetime.now(DUBAI).strftime("%Y-%m-%d")
-    report_path = research / "forward" / "reports" / "latest.md"
-    text = report_path.read_text(encoding="utf-8") if report_path.exists() else ""
-    if credentials and state.get("daily") != dubai and datetime.now(DUBAI).hour == 0 and datetime.now(DUBAI).minute >= 5:
-        if send_telegram(*credentials, text or "Снимок лаборатории пуст."):
-            state["daily"] = dubai
+    moment = now or datetime.now(DUBAI)
+    dubai = moment.strftime("%Y-%m-%d")
+    unix = moment.timestamp()
+    if collectors is None and os.environ.get("TELEGRAM_SKIP_DOCKER") != "1":
+        collectors = collector_presence()
+    collectors = _fill_ages(collectors, research, unix)
+    observation = runtime_observation(research, unix, collectors)
+    for item in plan_alerts(state, observation):
+        record_alert(research, item["kind"], item["text"], html=bool(item.get("html")))
     ready_path = research / "forward" / "ready.jsonl"
     sent = set(state.get("ready") or [])
     if ready_path.exists():
@@ -273,11 +398,13 @@ def notify(research: Path) -> None:
             name = item["hypothesis"]
             if name in sent or credentials is None:
                 continue
-            message = (f"Гипотеза {name} достигла критерия готовности: "
-                       f"{item.get('buckets')} независимых 5-минутных вёдер. Доходность не считалась. "
-                       "Число вёдер не разрешает оценку: сначала сверка качества данных с протоколом. "
-                       "Отдельное 14-суточное окно качества идёт с запуска iteration-24.2.")
-            if send_telegram(*credentials, message):
+            message = (
+                f"Гипотеза {name} достигла всех записанных критериев готовности: "
+                f"{item.get('buckets')} вёдер по 5 минут и срок {ready_days(name)} суток. "
+                "Число вёдер — порог накопления, не доказанная независимость и не разрешает оценку. "
+                "Доходность не считалась."
+            )
+            if broadcast(*credentials, message, opener=opener):
                 sent.add(name)
     state["ready"] = sorted(sent)
     samples = []
@@ -299,11 +426,52 @@ def notify(research: Path) -> None:
             key = f"{item.get('t')}:{item.get('kind')}"
             if key in sent_alerts:
                 continue
-            if send_telegram(*credentials, str(item.get("text") or "")):
+            if broadcast(*credentials, str(item.get("text") or ""), opener=opener, html_mode=bool(item.get("html"))):
                 sent_alerts.add(key)
     state["alerts"] = sorted(sent_alerts)
+    if credentials and state.get("daily") != dubai and moment.hour == 15:
+        facts = report_facts(research, unix, collectors)
+        if facts.get("paper") is None:
+            if state.get("daily_missing") != dubai:
+                broadcast(*credentials, "Снимок лаборатории недоступен.", opener=opener, html_mode=True)
+                state["daily_missing"] = dubai
+        elif all(broadcast(*credentials, part, opener=opener, html_mode=True) for part in daily_messages(facts)):
+            state["daily"] = dubai
+    if credentials:
+        updates, offset = poll_updates(credentials[0], state.get("update_offset"), opener=opener)
+        state["update_offset"] = offset
+        facts = None
+        for update in updates:
+            message = update.get("message") or update.get("edited_message") or {}
+            chat = (message.get("chat") or {}).get("id")
+            text = message.get("text")
+            if chat is None or not chat_allowed(chat, credentials[1]):
+                continue
+            if facts is None:
+                facts = report_facts(research, unix, collectors)
+            for part in reply_for(chat, credentials[1], text, facts) or []:
+                broadcast(credentials[0], [str(chat)], part, opener=opener, html_mode=True)
     state["telegram"] = "configured" if credentials else "not_configured"
     _save_notify(research, state)
+
+
+def send_report_now(root: Path) -> int:
+    """One compact report to the allowed chats. No orders and no lock."""
+    research = root / "user_data" / "research"
+    credentials = telegram_chats(research)
+    if credentials is None:
+        print("telegram not configured")
+        return 1
+    moment = time.time()
+    collectors = _fill_ages(collector_presence(), research, moment)
+    facts = report_facts(research, moment, collectors)
+    parts = daily_messages(facts)
+    if not parts:
+        print("telegram send failed")
+        return 1
+    ok = all(broadcast(*credentials, part, html_mode=True) for part in parts)
+    print(("delivered" if ok else "telegram send failed"), len(parts))
+    return 0 if ok else 1
 
 
 def once(root: Path) -> None:
@@ -314,6 +482,7 @@ def once(root: Path) -> None:
     register_window(research)
     write_if_due(research, int(time.time()))
     write(research, daily=False)
+    record_monitor(research, time.time())
     notify(research)
 
 
