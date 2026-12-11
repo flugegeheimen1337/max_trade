@@ -162,6 +162,53 @@ def test_report_counts_paper_and_does_not_score_hypotheses(tmp_path):
     assert books["squeeze"]["unrealized_price_pnl"] < 0
     assert books["squeeze"]["equity_full"] < books["squeeze"]["equity"]
     assert "mean" not in text
+    assert "Реализованный PnL" in text
+
+
+def test_quality_windows_are_listed_and_not_scored(tmp_path):
+    from research.forward_report import quality_windows
+    folder = tmp_path / "forward" / "reports"
+    folder.mkdir(parents=True)
+    (folder / "quality-24h.md").write_text("written\n", encoding="utf-8")
+    rows = quality_windows(tmp_path, 1796899089 + 24 * 3600)
+    by_name = {row["name"]: row for row in rows}
+    assert by_name["24h"]["due_reached"] is True
+    assert by_name["24h"]["file_written"] is True
+    assert by_name["24h"]["scored"] is False
+    assert by_name["48h"]["due_reached"] is False
+    assert by_name["48h"]["file_written"] is False
+    assert by_name["14d"]["scored"] is False
+    text = render({
+        "generated_at": "2026-12-11T15:00:00+04:00",
+        "ready": [],
+        "paper": {},
+        "hypotheses": {},
+        "quality": {"reconnects": {}, "messages": {}, "duplicate_trade_ids": 0,
+                    "trade_gaps_or_reversals": 0, "lag_ms": {}, "book_resets": {}, "rss_mb": 1},
+        "resources": {"disk_free_gb": 1, "mem_available_gb": 1, "docker": ["collector 1.0% 10MiB"]},
+        "quality_windows": rows,
+        "polymarket": {
+            "protocols": [{
+                "protocol_version": "ms-60", "valid_pct": 0.5,
+                "independent_events": 3, "effective_sample_size": 2.0,
+                "ready_to_evaluate": False,
+            }],
+            "signal_to_result_s": {"ms-60": {"n": 2, "min_s": 60, "p50_s": 60, "max_s": 61}},
+            "bybit_freshness": {"pct_within_5s": 0.0, "pct_within_15s": 0.1, "samples": 10},
+            "reconnects": {"closes": 1, "p50_s": 3.5},
+            "external": {"deribit": {"ok": 1, "error": 0}},
+            "arbitrage": {"after_all_costs": 167},
+            "resources": {"rss_mb": 40, "loadavg": ["0.2"], "mem_available_gb": 8,
+                          "disk_free_gb": 10, "scanner_books": 150, "scanner_orders": 0},
+        },
+    })
+    assert "файл записан True" in text
+    assert "доходность не считалась" in text
+    assert "ms-60" in text
+    assert "50.0%" in text
+    assert "Пороги не снижались" in text
+    assert "Процесс: collector" in text
+    assert "mean" not in text
 
 
 def test_a_broken_signal_line_does_not_stop_the_restart(tmp_path):

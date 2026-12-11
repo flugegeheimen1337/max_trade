@@ -16,7 +16,14 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from research.clock_check import read_clock
-from research.forward_rules import HORIZONS, READY_EVENTS, ready_days
+from research.forward_rules import (
+    HORIZONS,
+    QUALITY_WINDOW_DAYS,
+    QUALITY_WINDOW_START,
+    READY_EVENTS,
+    quality_window_end,
+    ready_days,
+)
 from research.funding_accrual import funding_rate_sum
 from research.quality_horizon import quality_files, period_symbol_rows
 
@@ -194,6 +201,11 @@ def resources() -> dict:
             key, _, rest = line.partition(":")
             if key in ("MemTotal", "MemAvailable"):
                 mem[key] = int(rest.strip().split()[0]) / 1024 / 1024
+    loadavg = None
+    try:
+        loadavg = Path("/proc/loadavg").read_text(encoding="utf-8").split()[:3]
+    except OSError:
+        loadavg = None
     docker = None
     try:
         completed = subprocess.run(
@@ -207,8 +219,44 @@ def resources() -> dict:
         "disk_free_gb": round(usage.free / 1024 ** 3, 1),
         "disk_used_gb": round(usage.used / 1024 ** 3, 1),
         "mem_available_gb": None if "MemAvailable" not in mem else round(mem["MemAvailable"], 2),
+        "loadavg": loadavg,
         "docker": docker,
     }
+
+
+def quality_windows(root: Path, now: int) -> list[dict]:
+    """Which quality files the keeper has written. A written file is not a score."""
+    rows = []
+    for hours in (24, 48):
+        due = QUALITY_WINDOW_START + hours * 3600
+        path = root / "forward" / "reports" / f"quality-{hours}h.md"
+        rows.append({
+            "name": f"{hours}h",
+            "due": datetime.fromtimestamp(due, DUBAI).isoformat(),
+            "due_reached": now >= due,
+            "file_written": path.exists(),
+            "scored": False,
+        })
+    end = quality_window_end()
+    rows.append({
+        "name": f"{QUALITY_WINDOW_DAYS}d",
+        "due": datetime.fromtimestamp(end, DUBAI).isoformat(),
+        "due_reached": now >= end,
+        "file_written": (root / "forward" / "reports" / "quality-14d.md").exists(),
+        "scored": False,
+    })
+    return rows
+
+
+def read_polymarket(moment: datetime | None = None) -> dict | None:
+    """Read the poly lab's daily readiness. Absence is not a zero."""
+    stamp = (moment or datetime.now(DUBAI)).strftime("%Y-%m-%d")
+    path = Path("/home/flugegeheimen/max_poly_lab/data/iter10") / f"readiness-{stamp}.json"
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeError):
+        return None
+    return payload if isinstance(payload, dict) else None
 
 
 def _funding_sums(root: Path) -> dict:
@@ -324,6 +372,8 @@ def build(root: Path) -> dict:
         "resources": resources(),
         "disk_forecast": disk_forecast(samples[-48:]),
         "ready": status.get("ready") or [],
+        "quality_windows": quality_windows(root, int(time.time())),
+        "polymarket": read_polymarket(),
     }
 
 
@@ -339,6 +389,7 @@ def render(report: dict) -> str:
         lines.append("")
     lines.append("## Бумага")
     lines.append("")
+    lines.append("Реализованный PnL — сумма закрытых сделок. Нереализованный PnL — открытые позиции. Это не оценка восьми гипотез.")
     for name, book in report["paper"].items():
         schedule = ""
         if book.get("bar_hours") == 4:
@@ -359,7 +410,13 @@ def render(report: dict) -> str:
             f"просадка к 1000 {book['drawdown_vs_capital']}, стоп {book['stop_drawdown']}, "
             f"последний бар {book['last_hour']}{schedule}, остановлен {book['stopped']}"
         )
-    lines.extend(["", "## Гипотезы", ""])
+    lines.extend([
+        "",
+        "## Гипотезы",
+        "",
+        "Независимые события — вёдра. Эффективный размер этих гипотез равен числу вёдер. Доходность не считалась.",
+        "",
+    ])
     for name, item in report["hypotheses"].items():
         lines.append(
             f"- {name}: сырых {item['outcomes']}, независимых вёдер {item['buckets']} из {item['need']}, "
@@ -408,8 +465,93 @@ def render(report: dict) -> str:
         f"- Диск свободен, ГБ: {report['resources']['disk_free_gb']}",
         f"- Память доступна, ГБ: {report['resources']['mem_available_gb']}",
         f"- Прогноз диска: {report.get('disk_forecast')}",
+        f"- Loadavg: {report['resources'].get('loadavg')}",
         "",
     ])
+    for row in report["resources"].get("docker") or []:
+        lines.append(f"- Процесс: {row}")
+    if report["resources"].get("docker"):
+        lines.append("")
+    if report.get("quality_windows"):
+        lines.extend(["## Окна качества", ""])
+        for row in report["quality_windows"]:
+            lines.append(
+                f"- {row['name']}: срок {row['due']}, срок наступил {row['due_reached']}, "
+                f"файл записан {row['file_written']}, доходность не считалась."
+            )
+        lines.append("Сторож проверяет срок каждую минуту и пишет файл один раз, когда окно завершено.")
+        lines.append("")
+    poly = report.get("polymarket") or {}
+    if poly:
+        lines.extend(["## Polymarket, протоколы", ""])
+        for view in poly.get("protocols") or []:
+            percent = view.get("valid_pct")
+            shown = "нет измерения" if percent is None else f"{100.0 * float(percent):.1f}%"
+            lines.append(
+                f"- {view.get('protocol_version')}: валидных {shown}, "
+                f"независимых событий {view.get('independent_events')}, "
+                f"эффективный размер {view.get('effective_sample_size')}, "
+                f"готовность {view.get('ready_to_evaluate')}."
+            )
+            for item in view.get("by_hypothesis") or []:
+                lines.append(
+                    f"  - {item.get('hypothesis')}: сигналов {item.get('signals')}, "
+                    f"валидных {item.get('valid_observations')}, "
+                    f"независимых событий {item.get('independent_events')}, "
+                    f"эффективный размер {item.get('effective_sample_size')}, "
+                    f"готовность {item.get('ready_to_evaluate')}."
+                )
+        for name, lag in (poly.get("signal_to_result_s") or {}).items():
+            lines.append(
+                f"- {name}: время от сигнала до результата, с, n={lag.get('n')}, "
+                f"min={lag.get('min_s')}, p50={lag.get('p50_s')}, max={lag.get('max_s')}."
+            )
+        bybit = poly.get("bybit_freshness") or {}
+        if bybit:
+            lines.append(
+                f"- Bybit не старше 5 с: {bybit.get('pct_within_5s')}, "
+                f"не старше 15 с: {bybit.get('pct_within_15s')}, образцов {bybit.get('samples')}. "
+                "Пороги не снижались."
+            )
+        reconnects = poly.get("reconnects") or {}
+        if reconnects:
+            lines.append(
+                f"- Закрытия после исправления PING: {reconnects.get('closes')}, "
+                f"коды {reconnects.get('close_codes')}, "
+                f"с текущего запуска {(poly.get('reconnects_this_process') or {}).get('closes')}."
+            )
+        seconds = poly.get("bybit_seconds") or {}
+        for symbol, item in sorted((seconds.get("symbols") or {}).items()):
+            lines.append(
+                f"- Bybit секунда {symbol}: возраст {item.get('age_s')}, "
+                f"60 с {item.get('usable_for_horizon_60')}, 300 с {item.get('usable_for_horizon_300')}."
+            )
+        mm = poly.get("mm02") or {}
+        if mm:
+            lines.append(
+                f"- MM02: накоплено {mm.get('queue_observations')}, "
+                f"текущий процесс {mm.get('session_queue_observations')}, "
+                f"подтверждено {mm.get('depth_confirmed_executions')}."
+            )
+        for source, item in sorted((poly.get("external") or {}).items()):
+            lines.append(f"- {source}: удачных {item.get('ok')}, ошибок {item.get('error')}.")
+        arb = poly.get("arbitrage") or {}
+        if arb:
+            lines.append(
+                f"- Арбитраж после издержек, последняя записанная величина: {arb.get('after_all_costs')}. "
+                "Доходность не считалась."
+            )
+        poly_resources = poly.get("resources") or {}
+        if poly_resources:
+            lines.append(
+                f"- Сборщик: RSS {poly_resources.get('rss_mb')} МБ, "
+                f"loadavg {poly_resources.get('loadavg')}, "
+                f"память доступна {poly_resources.get('mem_available_gb')} ГБ, "
+                f"диск свободен {poly_resources.get('disk_free_gb')} ГБ, "
+                f"сканер книг {poly_resources.get('scanner_books')}, "
+                f"заявок {poly_resources.get('scanner_orders')}."
+            )
+        lines.append("")
     return "\n".join(lines)
 
 
