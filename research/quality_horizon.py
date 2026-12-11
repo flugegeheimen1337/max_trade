@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from research.coverage_gap import describe_uncovered
 from research.forward_rules import QUALITY_WINDOW_DAYS, QUALITY_WINDOW_START, quality_window_end
 
 DUBAI = ZoneInfo("Asia/Dubai")
@@ -81,6 +82,15 @@ def render_horizon(root: Path, hours: int, now: int) -> str:
         "Оценка гипотез этим файлом не открывается.",
         "",
     ]
+    uncovered = root / "forward" / "uncovered.json"
+    if uncovered.exists():
+        try:
+            payload = json.loads(uncovered.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError, OSError):
+            payload = None
+        if isinstance(payload, dict):
+            lines.extend(describe_uncovered(payload, now))
+            lines.append("")
     folder = root / "forward" / "quality"
     files = quality_files(folder)
     if not files:

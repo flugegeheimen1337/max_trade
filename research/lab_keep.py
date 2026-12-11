@@ -168,15 +168,76 @@ def sample_disk(research: Path) -> None:
         handle.write(json.dumps(row) + "\n")
 
 
-def ensure_services(root: Path) -> list[str]:
+RESTART_LIMIT = 3
+PAUSE_SECONDS = 1800
+
+
+def restart_alert(name: str) -> str:
+    if name == "forward":
+        return (
+            "Прямой коллектор Bybit три раза подряд завершился сразу после запуска. "
+            "Сторож не перезапускает его 30 минут. Новые сделки, ликвидации, ticker и стакан не пишутся."
+        )
+    return (
+        f"Служба {name} три раза подряд не осталась запущенной. "
+        "Сторож не перезапускает её 30 минут."
+    )
+
+
+def restart_plan(state: dict, missing: bool, now: int, *,
+                 limit: int = RESTART_LIMIT, pause: int = PAUSE_SECONDS) -> tuple[str, dict, bool]:
+    """Start a missing service, then pause after repeated failures.
+
+    A service that is present resets the count and is not started.
+    """
+    consecutive = int(state.get("consecutive") or 0)
+    pause_until = int(state.get("pause_until") or 0)
+    if not missing:
+        return "skip", {"consecutive": 0, "pause_until": 0}, False
+    if pause_until and now < pause_until:
+        return "skip", {"consecutive": consecutive, "pause_until": pause_until}, False
+    consecutive += 1
+    warn = False
+    next_pause = 0
+    if consecutive >= limit:
+        next_pause = now + pause
+        consecutive = 0
+        warn = True
+    return "start", {"consecutive": consecutive, "pause_until": next_pause}, warn
+
+
+def _restart_state(path: Path) -> dict:
+    if not path.exists():
+        return {}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def ensure_services(root: Path, now: int | None = None) -> list[str]:
+    research = root / "user_data" / "research"
+    state_path = research / "forward" / "restart_state.json"
+    state = _restart_state(state_path)
     commands = running_commands()
     started = []
+    moment = int(time.time()) if now is None else now
     for name, needles, argv in SERVICES:
-        if not service_missing(commands, needles):
+        missing = service_missing(commands, needles)
+        action, nxt, warn = restart_plan(state.get(name) or {}, missing, moment)
+        state[name] = nxt
+        if warn:
+            text = restart_alert(name)
+            record_alert(research, f"{name}_restart", text)
+            print(text, flush=True)
+        if action != "start":
             continue
         print(f"starting {name}", flush=True)
         subprocess.call([os.environ.get("PYTHON", "python3"), str(root / "scripts" / "futures.py"), *argv], cwd=root)
         started.append(name)
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    state_path.write_text(json.dumps(state) + "\n", encoding="utf-8")
     return started
 
 

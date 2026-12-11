@@ -120,9 +120,16 @@ class TradeIndex:
         self.conn.commit()
 
     def remember_existing(self, trade_id: str) -> None:
+        """Index an id already on disk. A bloom hit is checked in sqlite.
+
+        A bloom false positive must not drop the id. INSERT OR IGNORE keeps
+        one row when the same id is remembered twice.
+        """
         with self.lock:
             if self.bloom.maybe(trade_id):
-                return
+                row = self.conn.execute("SELECT 1 FROM ids WHERE id = ?", (trade_id,)).fetchone()
+                if row is not None:
+                    return
             self.bloom.add(trade_id)
             self.pending.append(trade_id)
 
