@@ -337,8 +337,12 @@ def hypothesis_lines(facts: dict) -> list[str]:
             f"{'нет данных' if buckets is None else buckets}/{need} · "
             f"порог числа {flag(quantitative)} · "
             f"срок {item.get('ready_days', ready_days(name))} сут · "
-            f"готовность {flag(item.get('ready'))}"
+            f"число и срок {flag(item.get('ready'))}"
         )
+    lines.append(
+        "Оценка закрыта. Окно качества 14 суток заканчивается 24 декабря 2026, 14:38 Asia/Dubai. "
+        "Если окно не пройдено, оценка не открывается сама. Доходность не считалась."
+    )
     return lines
 
 
@@ -375,10 +379,8 @@ def poly_lines(facts: dict) -> list[str]:
             f"готовность {flag(row.get('ready_to_evaluate'))} · "
             f"прирост за окно {growth}"
         )
-    for row in protocols.get("ms-60", {}).get("by_hypothesis") or []:
-        lines.append(_poly_hypothesis("60 с", row, valid_need))
-    for row in protocols.get("ms-300", {}).get("by_hypothesis") or []:
-        lines.append(_poly_hypothesis("300 с", row, valid_need))
+    lines.extend(_poly_groups("60 с", protocols.get("ms-60", {}).get("by_hypothesis") or [], valid_need))
+    lines.extend(_poly_groups("300 с", protocols.get("ms-300", {}).get("by_hypothesis") or [], valid_need))
     known = {"MS01", "MS02", "MS03", "MS04", "MS05", "MS06"}
     for row in poly.get("hypotheses") or []:
         if row.get("hypothesis") in known:
@@ -387,6 +389,28 @@ def poly_lines(facts: dict) -> list[str]:
     window = facts.get("poly_growth_label")
     if window:
         lines.append(esc(window))
+    return lines
+
+
+def _poly_groups(label: str, rows: list, valid_need: int | None) -> list[str]:
+    """Four groups: horizon and book or trades. Repeated names are not separate samples."""
+    book_names = {"MS01", "MS02", "MS05", "MS06"}
+    trade_names = {"MS03", "MS04"}
+    lines = []
+    for title, names in (("книга", book_names), ("сделки", trade_names)):
+        chosen = [row for row in rows if row.get("hypothesis") in names]
+        if not chosen:
+            continue
+        shown_names = ", ".join(str(row.get("hypothesis")) for row in chosen)
+        row = chosen[0]
+        effective = row.get("effective_sample_size")
+        shown = "нет данных" if effective is None else f"{float(effective):.2f}"
+        lines.append(
+            f"{label}, {title} ({shown_names}): эфф. {shown} · "
+            f"валидных {row.get('valid_observations') if row.get('valid_observations') is not None else 'нет данных'} · "
+            f"порог {flag(_poly_gate(row, valid_need))} · "
+            f"готовность {flag(row.get('ready_to_evaluate'))}"
+        )
     return lines
 
 
@@ -401,19 +425,50 @@ def _poly_hypothesis(label: str, row: dict, valid_need: int | None) -> str:
     )
 
 
+def _updated(moment: datetime, unix) -> str:
+    if unix is None:
+        return "время последнего обновления не записано"
+    try:
+        stamp_at = datetime.fromtimestamp(float(unix), DUBAI)
+    except (TypeError, ValueError, OSError):
+        return "время последнего обновления не записано"
+    age = (moment - stamp_at).total_seconds()
+    text = stamp_at.strftime("%Y-%m-%d %H:%M Asia/Dubai")
+    if age > SILENCE_SECONDS:
+        return f"{text} · устарел"
+    return text
+
+
 def freshness_lines(facts: dict) -> list[str]:
+    moment = facts.get("now") or datetime.now(DUBAI)
     lines = []
     trade_age = facts.get("trade_age_s")
-    lines.append(f"коллектор Bybit {dot(trade_age, facts.get('trade_up'))} {age_text(trade_age)}")
+    lines.append(
+        f"коллектор Bybit {dot(trade_age, facts.get('trade_up'))} {age_text(trade_age)} · "
+        f"обновлён {_updated(moment, facts.get('trade_asof'))}"
+    )
     book_age = facts.get("poly_book_age_s")
-    lines.append(f"книга Polymarket {dot(book_age, facts.get('poly_up'))} {age_text(book_age)}")
+    lines.append(
+        f"книга Polymarket {dot(book_age, facts.get('poly_up'))} {age_text(book_age)} · "
+        f"обновлена {_updated(moment, facts.get('poly_book_unix'))}"
+    )
+    lines.append(f"сканер Polymarket обновлён {_updated(moment, facts.get('scanner_unix'))}")
     seconds = ((facts.get("polymarket") or {}).get("bybit_seconds") or {}).get("symbols") or {}
+    newest = None
     if not seconds:
         lines.append("секунды Bybit: нет данных")
     for symbol, item in sorted(seconds.items()):
         age = item.get("age_s")
         usable = item.get("usable_for_horizon_60")
-        lines.append(f"{esc(symbol)} {age_text(age)} · для 60 с {flag(usable)}")
+        second = item.get("second")
+        if second is not None:
+            newest = second if newest is None else max(newest, second)
+        lines.append(
+            f"{esc(symbol)} {age_text(age)} · для 60 с {flag(usable)} · "
+            f"обновлён {_updated(moment, second)}"
+        )
+    if newest is not None and "устарел" in _updated(moment, newest):
+        lines.append("секунды Bybit устарели, цифры не заменялись более свежими")
     minute = (facts.get("polymarket") or {}).get("bybit_freshness") or {}
     if minute.get("samples") is None:
         lines.append("минутный Bybit: нет данных")
@@ -423,10 +478,53 @@ def freshness_lines(facts: dict) -> list[str]:
         lines.append(
             f"минутный Bybit: ≤5 с {share(within5)}, "
             f"≤15 с {share(within15)}, "
-            f"образцов {minute.get('samples')}"
+            f"образцов {minute.get('samples')} · "
+            f"обновлён {_updated(moment, minute.get('last_sample_unix'))}"
         )
     if facts.get("snapshot_stale"):
         lines.append("локальный снимок устарел, цифры не заменялись")
+    return lines
+
+
+def attention_lines(facts: dict) -> list[str]:
+    """Real faults visible in this snapshot. A missing field is not called healthy."""
+    moment = facts.get("now") or datetime.now(DUBAI)
+    lines = []
+    for name, row in (facts.get("collectors") or {}).items():
+        age = row.get("age_s")
+        title = COLLECTORS.get(name, name)
+        if row.get("up") is False:
+            lines.append(f"{title}: процесс не найден")
+        elif age is not None and age > SILENCE_SECONDS:
+            lines.append(f"{title}: нет свежих данных {age_text(age)}")
+    seconds = ((facts.get("polymarket") or {}).get("bybit_seconds") or {}).get("symbols") or {}
+    newest = None
+    for item in seconds.values():
+        second = item.get("second")
+        if second is not None:
+            newest = second if newest is None else max(newest, second)
+    if newest is not None and "устарел" in _updated(moment, newest):
+        lines.append(f"секунды Bybit устарели: {_updated(moment, newest)}")
+    minute = (facts.get("polymarket") or {}).get("bybit_freshness") or {}
+    if minute.get("samples") is not None and minute.get("last_sample_unix") is None:
+        lines.append("минутный Bybit: время последнего образца не записано")
+    elif minute.get("last_sample_unix") is not None and "устарел" in _updated(moment, minute.get("last_sample_unix")):
+        lines.append(f"минутный Bybit устарел: {_updated(moment, minute.get('last_sample_unix'))}")
+    for view in (facts.get("polymarket") or {}).get("protocols") or []:
+        if view.get("protocol_version") != "ms-60":
+            continue
+        last = view.get("last_signal_unix")
+        if last is None:
+            continue
+        if "устарел" in _updated(moment, last):
+            lines.append(f"MS-60: последний сигнал {_updated(moment, last)}")
+    ram = (facts.get("resources") or {}).get("mem_available_gb")
+    if ram is not None and float(ram) < 1:
+        lines.append(f"RAM доступно {float(ram):.2f} ГБ")
+    if facts.get("snapshot_stale"):
+        lines.append("локальный снимок лаборатории устарел")
+    if not lines:
+        return ["текущих неисправностей по этим проверкам нет"]
     return lines
 
 
@@ -516,6 +614,8 @@ def daily_sections(facts: dict) -> list[str]:
     ]
     if facts.get("paper") is None:
         header.append("бумажные счета: снимок недоступен")
+    header.append("<b>Требует внимания</b>")
+    header.extend(attention_lines(facts))
     main = []
     for name in MAIN:
         book = None if paper is None else paper.get(name)
@@ -679,7 +779,8 @@ def plan_alerts(state: dict, obs: dict) -> list[dict]:
             "html": True,
             "text": (
                 f"📗 Гипотеза {esc(item.get('hypothesis'))} {esc(item.get('protocol'))} "
-                "достигла всех записанных критериев готовности. "
+                "прошла порог числа и календарный срок. "
+                "Окно качества этим сообщением не закрыто, оценка не открывается. "
                 "Доходность не считалась."
             ),
         })
@@ -939,10 +1040,13 @@ def report_facts(research: Path, now: float | None = None, collectors: dict | No
         "research_started": status.get("started"),
         "poly_first_unix": first,
         "trade_age_s": _age(unix, status.get("asof")),
+        "trade_asof": status.get("asof"),
         "trade_up": None if not collectors else (collectors.get("forward") or {}).get("up"),
         "poly_book_age_s": _age(unix, poly_status.get("last_book_receive")),
+        "poly_book_unix": poly_status.get("last_book_receive"),
         "poly_up": None if not collectors else (collectors.get("poly-iter10") or {}).get("up"),
         "scanner_age_s": _age(unix, scanner.get("asof_unix")),
+        "scanner_unix": scanner.get("asof_unix"),
         "confirmed_profitable": [],
     }
 

@@ -110,7 +110,11 @@ def test_daily_note_is_compact_and_splits_under_the_telegram_limit():
     assert "Отрицательный контроль" in text
     assert "1h Break" in text
     assert "порог числа да" in text
-    assert "готовность нет" in text
+    assert "число и срок нет" in text
+    assert "Оценка закрыта" in text
+    assert "60 с, книга (MS01)" in text
+    assert "Требует внимания" in text
+    assert "процесс не найден" in text
     assert "не доказанная независимость" in text
     assert "эфф. выборка 19.11" in text
     assert "после комиссий на валидной книге: 0" in text
