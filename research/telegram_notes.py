@@ -20,6 +20,8 @@ SILENCE_SECONDS = 15 * 60
 REPEAT_WINDOW = 3600
 REPEAT_COUNT = 3
 REPEAT_COOLDOWN = 6 * 3600
+STALL_SECONDS = 30 * 60
+CEILING_ROWS = 50
 CAPITAL = 1000.0
 POLY_ROOT = Path("/home/flugegeheimen/max_poly_lab")
 MONTHS = (
@@ -849,7 +851,139 @@ def plan_alerts(state: dict, obs: dict) -> list[dict]:
             "html": False,
             "text": f"Свободный диск меньше 50 ГБ: {float(disk):.2f} ГБ.",
         })
+    stalled = _progress_alert(state, obs)
+    if stalled is not None:
+        alerts.append(stalled)
     return alerts
+
+
+def _collector_live(obs: dict, name: str) -> bool:
+    collectors = obs.get("collectors")
+    if not isinstance(collectors, dict) or name not in collectors:
+        return True
+    row = collectors.get(name) or {}
+    if row.get("up") is False:
+        return False
+    age = row.get("age_s")
+    return age is None or float(age) <= SILENCE_SECONDS
+
+
+def _progress_alert(state: dict, obs: dict) -> dict | None:
+    """One aggregated note. A repeated set is held for six hours.
+
+    A collector that is down is already reported separately. Silence shorter
+    than fifteen minutes is the natural end of a five-minute slot. A flat
+    effective size while the same events keep arriving is the sample ceiling.
+    """
+    progress = obs.get("progress")
+    if not isinstance(progress, dict):
+        return None
+    now = float(obs.get("now") or 0)
+    track = state.setdefault("progress_track", {})
+    lines: list[tuple[str, str]] = []
+    missing = [str(item) for item in (progress.get("missing_instruments") or []) if item]
+    poly_live = _collector_live(obs, "poly-iter10")
+    for view in progress.get("protocols") or []:
+        if not isinstance(view, dict):
+            continue
+        name = str(view.get("protocol") or "")
+        if not name:
+            continue
+        slot = track.setdefault(name, {})
+        signal = _num(view.get("last_signal"))
+        age = None if signal is None else max(0.0, now - signal)
+        if poly_live and age is not None and age > SILENCE_SECONDS:
+            slot.setdefault("signal_stall_since", now)
+            if now - float(slot["signal_stall_since"]) >= STALL_SECONDS:
+                if missing and name == "ms-60":
+                    detail = "каталог не видит " + ", ".join(missing)
+                else:
+                    detail = "коллектор работает, новых сигналов нет"
+                lines.append((
+                    f"signals:{name}",
+                    f"{name}: {detail}, {age_text(age)}. Это дольше паузы в конце слота, не тишина рынка.",
+                ))
+        else:
+            slot.pop("signal_stall_since", None)
+        valid = _num(view.get("valid"))
+        signals = _num(view.get("signals"))
+        if valid is None or signals is None or slot.get("valid") is None:
+            slot["valid"] = valid
+            slot["signals"] = signals
+            slot.pop("valid_stall_since", None)
+        elif valid == slot.get("valid") and signals > float(slot.get("signals") or 0):
+            slot.setdefault("valid_stall_since", now)
+            if now - float(slot["valid_stall_since"]) >= STALL_SECONDS:
+                lines.append((
+                    f"valid:{name}",
+                    f"{name}: сигналы продолжают приходить, валидные наблюдения не растут {age_text(now - float(slot['valid_stall_since']))}.",
+                ))
+        else:
+            slot["valid"] = valid
+            slot["signals"] = signals
+            slot.pop("valid_stall_since", None)
+        events = _num(view.get("events"))
+        effective = _num(view.get("effective"))
+        if slot.get("events") is None or slot.get("effective") is None or slot.get("ceiling_valid") is None:
+            slot["events"] = events
+            slot["effective"] = effective
+            slot["ceiling_valid"] = valid
+        elif (
+            events == slot.get("events")
+            and effective is not None
+            and abs(effective - float(slot["effective"])) < 0.05
+        ):
+            if events is not None and valid is not None and valid - float(slot["ceiling_valid"]) >= CEILING_ROWS:
+                lines.append((
+                    f"ceiling:{name}",
+                    f"{name}: эффективная выборка стоит на {events:.0f} событиях, валидные строки растут. Это потолок одних и тех же событий, не сбой.",
+                ))
+        else:
+            slot["events"] = events
+            slot["effective"] = effective
+            slot["ceiling_valid"] = valid
+    source = track.setdefault("source", {})
+    second_age = _num(progress.get("bybit_second_age_s"))
+    if second_age is not None and second_age > SILENCE_SECONDS:
+        source.setdefault("since", now)
+        if now - float(source["since"]) >= STALL_SECONDS:
+            lines.append((
+                "source",
+                f"Секунды Bybit старше допуска: {age_text(second_age)}. Источник устарел, это не отсутствие сигнала.",
+            ))
+    else:
+        source.pop("since", None)
+    trade_age = _num(obs.get("trade_age_s"))
+    trade_fresh = trade_age is not None and trade_age <= SILENCE_SECONDS and _collector_live(obs, "forward")
+    buckets = progress.get("trade_buckets") if isinstance(progress.get("trade_buckets"), dict) else {}
+    book = track.setdefault("buckets", {})
+    frozen = []
+    for name in progress.get("trade_ready") or []:
+        current = _num(buckets.get(name))
+        if current is None:
+            continue
+        held = book.get(name)
+        if not isinstance(held, dict) or held.get("buckets") != current:
+            book[name] = {"buckets": current, "since": now}
+            continue
+        if not trade_fresh:
+            held["since"] = now
+            continue
+        if now - float(held["since"]) >= STALL_SECONDS:
+            frozen.append(str(name))
+    if frozen:
+        titles = ", ".join(HYPOTHESIS_NAMES.get(name, name) for name in frozen)
+        lines.append((
+            "quiet:" + ",".join(frozen),
+            f"{titles}: новых вёдер нет, коллектор свежий. Это отсутствие рыночного сигнала, не неисправность.",
+        ))
+    if not lines:
+        return None
+    signature = "progress:" + "|".join(sorted(kind for kind, _text in lines))
+    if not _remember(state, signature, now, REPEAT_COOLDOWN):
+        return None
+    body = "\n".join(f"• {text}" for _kind, text in lines)
+    return {"kind": "progress", "html": False, "text": "Нет прогресса\n" + body}
 
 
 def _csv_rows(path: Path) -> list[dict]:
@@ -920,6 +1054,54 @@ def runtime_observation(research: Path, now: float, collectors: dict | None) -> 
         "ram_gb": mem,
         "disk_free_gb": usage,
         "trade_age_s": _age(now, status.get("asof")),
+        "progress": _progress_snapshot(research, readiness),
+    }
+
+
+def _num(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _progress_snapshot(research: Path, readiness: dict) -> dict:
+    protocols = []
+    for view in readiness.get("protocols") or []:
+        if not isinstance(view, dict):
+            continue
+        protocols.append({
+            "protocol": view.get("protocol_version"),
+            "signals": view.get("signals"),
+            "valid": view.get("valid_observations"),
+            "effective": view.get("effective_sample_size"),
+            "events": view.get("independent_events"),
+            "last_signal": view.get("last_signal_unix"),
+        })
+    ages = []
+    symbols = ((readiness.get("bybit_seconds") or {}).get("symbols") or {})
+    if isinstance(symbols, dict):
+        for item in symbols.values():
+            if isinstance(item, dict):
+                age = _num(item.get("age_s"))
+                if age is not None:
+                    ages.append(age)
+    poly_status = _load(POLY_ROOT / "data" / "iter10" / "status.json") or {}
+    latest = _load(research / "forward" / "reports" / "latest.json") or {}
+    buckets = {}
+    ready = []
+    for name, row in (latest.get("hypotheses") or {}).items():
+        if not isinstance(row, dict):
+            continue
+        buckets[name] = row.get("buckets")
+        if row.get("ready") is True:
+            ready.append(name)
+    return {
+        "protocols": protocols,
+        "missing_instruments": list(poly_status.get("missing_instruments") or []),
+        "bybit_second_age_s": max(ages) if ages else None,
+        "trade_buckets": buckets,
+        "trade_ready": ready,
     }
 
 

@@ -5,6 +5,9 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from research.telegram_notes import (
+    CEILING_ROWS,
+    SILENCE_SECONDS,
+    STALL_SECONDS,
     daily_messages,
     esc,
     money,
@@ -201,3 +204,112 @@ def test_dedup_survives_a_restart_and_skips_single_reconnects(tmp_path):
     assert any(item["text"].startswith("Свободный диск") for item in warned)
     assert any(item["text"].startswith("Доступная память") for item in warned)
     assert plan_alerts(saved, low) == []
+
+
+def _progress_obs(now, protocols, **extra):
+    progress = {
+        "protocols": protocols,
+        "missing_instruments": extra.pop("missing", []),
+        "bybit_second_age_s": extra.pop("second_age", 1.0),
+        "trade_buckets": extra.pop("buckets", {}),
+        "trade_ready": extra.pop("ready", []),
+    }
+    return {
+        "now": now,
+        "day": "2026-12-15",
+        "paper_trades": {},
+        "stopped": {},
+        "connection_closes": [],
+        "collectors": extra.pop("collectors", {"poly-iter10": {"up": True, "age_s": 2.0}, "forward": {"up": True, "age_s": 2.0}}),
+        "poly_ready": [],
+        "ram_gb": 10.0,
+        "disk_free_gb": 900.0,
+        "trade_age_s": extra.pop("trade_age", 2.0),
+        "progress": progress,
+    }
+
+
+def test_progress_alerts_are_aggregated_and_not_repeated_every_minute():
+    state = {}
+    protocols = [{
+        "protocol": "ms-60",
+        "signals": 10,
+        "valid": 4,
+        "effective": 3.0,
+        "events": 2,
+        "last_signal": -SILENCE_SECONDS - 1,
+    }]
+    first = plan_alerts(state, _progress_obs(0.0, protocols))
+    assert [item["kind"] for item in first] == []
+    later = plan_alerts(state, _progress_obs(STALL_SECONDS, protocols))
+    notes = [item for item in later if item["kind"] == "progress"]
+    assert len(notes) == 1
+    assert "коллектор работает" in notes[0]["text"]
+    assert "не тишина рынка" in notes[0]["text"]
+    assert plan_alerts(state, _progress_obs(STALL_SECONDS + 60, protocols)) == []
+
+
+def test_valid_rows_can_stall_while_signals_continue():
+    state = {}
+    view = {
+        "protocol": "ms-60",
+        "signals": 10,
+        "valid": 4,
+        "effective": 3.0,
+        "events": 2,
+        "last_signal": 0.0,
+    }
+    plan_alerts(state, _progress_obs(0.0, [view]))
+    stalled = dict(view, signals=25, last_signal=60.0)
+    assert plan_alerts(state, _progress_obs(60.0, [stalled])) == []
+    noted = plan_alerts(state, _progress_obs(60.0 + STALL_SECONDS, [dict(stalled, last_signal=60.0 + STALL_SECONDS)]))
+    text = next(item["text"] for item in noted if item["kind"] == "progress")
+    assert "валидные наблюдения не растут" in text
+
+
+def test_progress_separates_a_ceiling_a_stale_source_and_natural_quiet():
+    state = {}
+    base = [{
+        "protocol": "ms-300",
+        "signals": 100,
+        "valid": 1000,
+        "effective": 9.9,
+        "events": 10,
+        "last_signal": 0.0,
+    }]
+    plan_alerts(state, _progress_obs(
+        0.0, base, second_age=SILENCE_SECONDS + 5,
+        buckets={"book_imbalance": 100}, ready=["book_imbalance"],
+    ))
+    grown = [dict(base[0], valid=1000 + CEILING_ROWS, signals=160, last_signal=STALL_SECONDS)]
+    noted = plan_alerts(state, _progress_obs(
+        STALL_SECONDS,
+        grown,
+        second_age=SILENCE_SECONDS + 5,
+        buckets={"book_imbalance": 100},
+        ready=["book_imbalance"],
+    ))
+    text = next(item["text"] for item in noted if item["kind"] == "progress")
+    assert "потолок" in text
+    assert "не сбой" in text
+    assert "Источник устарел" in text
+    assert "не неисправность" in text
+    assert "Дисбаланс стакана" in text
+
+
+def test_a_down_collector_is_not_called_a_market_silence():
+    state = {}
+    protocols = [{
+        "protocol": "ms-60",
+        "signals": 10,
+        "valid": 4,
+        "effective": 3.0,
+        "events": 2,
+        "last_signal": 0.0,
+    }]
+    collectors = {"poly-iter10": {"up": False, "age_s": None}, "forward": {"up": True, "age_s": 2.0}}
+    down = plan_alerts(state, _progress_obs(0.0, protocols, collectors=collectors))
+    assert any(item["kind"] == "collector_down" for item in down)
+    assert all(item["kind"] != "progress" for item in down)
+    later = plan_alerts(state, _progress_obs(STALL_SECONDS, [dict(protocols[0], last_signal=-SILENCE_SECONDS)], collectors=collectors))
+    assert all(item["kind"] != "progress" for item in later)
