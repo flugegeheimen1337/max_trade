@@ -1297,10 +1297,12 @@ def _ms300_census(research: Path) -> dict:
 
 
 def _previous_ram(research: Path):
-    for row in reversed(_rows(research / "forward" / "monitor_samples.jsonl")):
+    """Latest stored free-memory mark. The reader yields rows, so it is not reversed."""
+    last = None
+    for row in _rows(research / "forward" / "monitor_samples.jsonl"):
         if row.get("mem_available_gb") is not None:
-            return row.get("mem_available_gb")
-    return None
+            last = row.get("mem_available_gb")
+    return last
 
 
 def report_facts(research: Path, now: float | None = None, collectors: dict | None = None) -> dict:

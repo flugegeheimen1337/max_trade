@@ -313,3 +313,16 @@ def test_a_down_collector_is_not_called_a_market_silence():
     assert all(item["kind"] != "progress" for item in down)
     later = plan_alerts(state, _progress_obs(STALL_SECONDS, [dict(protocols[0], last_signal=-SILENCE_SECONDS)], collectors=collectors))
     assert all(item["kind"] != "progress" for item in later)
+
+
+def test_previous_ram_reads_the_latest_mark_from_a_generator(tmp_path):
+    from research.telegram_notes import _previous_ram
+    path = tmp_path / "forward" / "monitor_samples.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        '{"t": 1, "mem_available_gb": 11.0}\n'
+        '{"t": 2, "mem_available_gb": null}\n'
+        '{"t": 3, "mem_available_gb": 12.1}\n',
+        encoding="utf-8",
+    )
+    assert _previous_ram(tmp_path) == 12.1
