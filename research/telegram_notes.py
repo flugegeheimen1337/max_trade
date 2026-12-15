@@ -350,9 +350,37 @@ def hypothesis_lines(facts: dict) -> list[str]:
         share = outlook.get("fresh_share")
         share_text = "ещё нет секунд" if share is None else f"{100 * float(share):.1f}%"
         reachable = "да" if outlook.get("reachable") else "нет"
+        missing = outlook.get("missing_seconds")
+        missing_text = "нет данных" if missing is None else str(missing)
         lines.append(
             f"Новое окно с {stamp(datetime.fromtimestamp(int(outlook['start']), DUBAI))}: "
-            f"свежесть {share_text} · порог 95% достижим: {reachable}."
+            f"календарь {outlook.get('calendar', 'нет данных')} с · свежесть BTC {share_text} · "
+            f"пропуск BTC {missing_text} с · порог 95% достижим: {reachable}."
+        )
+        lines.append(
+            "Задержка получения относительно биржевого времени, последняя минутная отметка, мс: "
+            f"p50 {outlook.get('gateway_p50')} · p95 {outlook.get('gateway_p95')} · "
+            f"p99 {outlook.get('gateway_p99')}."
+        )
+        below = outlook.get("symbols_below_95") or []
+        shown = ", ".join(esc(name) for name in below[:12])
+        extra = "" if len(below) <= 12 else f" и ещё {len(below) - 12}"
+        weak = "нет" if not below else shown + extra
+        lines.append(
+            f"Инструментов {len(outlook.get('symbols') or [])}. Ниже 95% свежести: {weak}. "
+            "Это диагностика. Ориентир 95% остаётся для BTC и не становится порогом для всех имён."
+        )
+        gap = outlook.get("gap") or {}
+        if gap.get("duration_s") is not None:
+            lines.append(
+                f"Разрыв окна {gap.get('duration_s')} с, возобновление {esc(gap.get('resume_iso'))}. "
+                "Не свежий и не заполнен."
+            )
+        lines.append(
+            "Свежесть стакана до и после 15 декабря 13:42:27 Asia/Dubai сопоставима. "
+            "Глубина, сделки, ликвидации, тикер и доступность по sealed_ms до этого момента несопоставимы: "
+            "поздняя секунда могла взять сообщение следующей секунды, а sealed_ms не записывался. "
+            "После разреза строка доступна алгоритму только с sealed_ms. Старт окна и порог не сдвинуты."
         )
     return lines
 
@@ -616,6 +644,12 @@ def stage_lines(facts: dict) -> list[str]:
         lines.append(f"14 суток Polymarket: {stamp(datetime.fromtimestamp(float(first), DUBAI) + timedelta(days=14))}")
     else:
         lines.append("срок Polymarket: нет первого наблюдения")
+    census = facts.get("ms300_census") or {}
+    if census.get("t"):
+        due = datetime.fromtimestamp(float(census["t"]) + 86400, DUBAI)
+        lines.append(f"суточная перепись MS-300-v2: {stamp(due)}. До неё протокол не запускается.")
+    else:
+        lines.append("суточная перепись MS-300-v2 ещё не начата. Протокол не запущен.")
     return lines or ["этапы: нет данных"]
 
 

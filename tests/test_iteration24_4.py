@@ -317,3 +317,33 @@ def test_new_quality_window_does_not_write_before_its_hour(tmp_path):
     assert view["old_window_passes"] is False
     assert view["reachable"] is True
     assert view["btc_fresh"] == 0
+    assert view["symbols"] == []
+
+
+def test_new_window_keeps_btc_gate_and_lists_other_symbols(tmp_path):
+    import json
+    from research.forward_rules import QUALITY_FRESH_SHARE, QUALITY_WINDOW_2_START
+    from research.quality_horizon import prospective_outlook, render_prospective
+    hour = QUALITY_WINDOW_2_START // 3600
+    folder = tmp_path / "forward" / "quality"
+    folder.mkdir(parents=True)
+    payload = {
+        "period": "iteration-24.5",
+        "hourly": {
+            "BTCUSDT": {str(hour): {"seconds": 100, "fresh": 100}},
+            "QUSDT": {str(hour): {"seconds": 100, "fresh": 30}},
+        },
+    }
+    (folder / "hourly-2026-12-15-iteration-24.5.json").write_text(json.dumps(payload), encoding="utf-8")
+    view = prospective_outlook(tmp_path, QUALITY_WINDOW_2_START + 100)
+    assert view["btc_fresh"] == 100
+    assert view["fresh_share"] == 1
+    assert view["reachable"] is True
+    by_name = {row["symbol"]: row for row in view["symbols"]}
+    assert by_name["QUSDT"]["fresh"] == 30
+    assert by_name["QUSDT"]["share"] < QUALITY_FRESH_SHARE
+    assert view["symbols_below_95"] == ["QUSDT"]
+    text = render_prospective(tmp_path, 1, QUALITY_WINDOW_2_START + 3600)
+    assert "QUSDT" in text
+    assert "несопоставимы" in text or "не складываются" in text
+    assert "Ориентир не переносится" in text

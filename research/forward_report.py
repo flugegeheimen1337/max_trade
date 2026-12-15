@@ -18,9 +18,12 @@ from zoneinfo import ZoneInfo
 from research.clock_check import read_clock
 from research.forward_rules import (
     HORIZONS,
+    QUALITY_WINDOW_2_DAYS,
+    QUALITY_WINDOW_2_START,
     QUALITY_WINDOW_DAYS,
     QUALITY_WINDOW_START,
     READY_EVENTS,
+    quality_window_2_end,
     quality_window_end,
     ready_days,
 )
@@ -243,6 +246,24 @@ def quality_windows(root: Path, now: int) -> list[dict]:
         "due": datetime.fromtimestamp(end, DUBAI).isoformat(),
         "due_reached": now >= end,
         "file_written": (root / "forward" / "reports" / "quality-14d.md").exists(),
+        "scored": False,
+    })
+    for hours in (1, 6, 24, 48):
+        due = QUALITY_WINDOW_2_START + hours * 3600
+        path = root / "forward" / "reports" / f"quality-v2-{hours}h.md"
+        rows.append({
+            "name": f"24.5-{hours}h",
+            "due": datetime.fromtimestamp(due, DUBAI).isoformat(),
+            "due_reached": now >= due,
+            "file_written": path.exists(),
+            "scored": False,
+        })
+    end_v2 = quality_window_2_end()
+    rows.append({
+        "name": f"24.5-{QUALITY_WINDOW_2_DAYS}d",
+        "due": datetime.fromtimestamp(end_v2, DUBAI).isoformat(),
+        "due_reached": now >= end_v2,
+        "file_written": False,
         "scored": False,
     })
     return rows

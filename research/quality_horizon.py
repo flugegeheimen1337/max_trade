@@ -140,6 +140,49 @@ def _period_hours(folder: Path, period: str) -> dict[str, dict]:
     return found
 
 
+def _window_counts(cells: dict, start: int, now: int, end: int) -> tuple[int, int, int]:
+    fresh = recorded = calendar = 0
+    limit = min(int(now), end)
+    for cell_key, cell in cells.items():
+        try:
+            hour = int(cell_key) * 3600
+        except (TypeError, ValueError):
+            continue
+        if hour + 3600 <= start or hour >= limit:
+            continue
+        piece = min(hour + 3600, limit) - max(hour, start)
+        if piece <= 0:
+            continue
+        calendar += piece
+        recorded += int(cell.get("seconds") or 0)
+        fresh += int(cell.get("fresh") or 0)
+    return calendar, recorded, fresh
+
+
+def _window_gap(root: Path, start: int, now: int) -> dict | None:
+    path = root / "forward" / "uncovered.json"
+    if not path.exists():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    last = payload.get("last_record_received_ms")
+    if last is None:
+        return None
+    last_s = int(last) / 1000
+    if last_s < start or last_s > int(now):
+        return None
+    return {
+        "duration_s": payload.get("duration_s"),
+        "resume_iso": payload.get("resume_iso"),
+        "counts_as_fresh": False,
+        "filled": False,
+    }
+
+
 def prospective_outlook(root: Path, now: int) -> dict:
     """Freshness of the new window only. The failed window is not added in."""
     start = QUALITY_WINDOW_2_START
@@ -147,20 +190,21 @@ def prospective_outlook(root: Path, now: int) -> dict:
     span = end - start
     elapsed = max(0, min(int(now), end) - start)
     hours = _period_hours(root / "forward" / "quality", PROSPECTIVE_PERIOD)
-    fresh = recorded = calendar = 0
-    for cell_key, cell in (hours.get("BTCUSDT") or {}).items():
-        try:
-            hour = int(cell_key) * 3600
-        except (TypeError, ValueError):
-            continue
-        if hour + 3600 <= start or hour >= min(int(now), end):
-            continue
-        piece = min(hour + 3600, min(int(now), end)) - max(hour, start)
-        if piece <= 0:
-            continue
-        calendar += piece
-        recorded += int(cell.get("seconds") or 0)
-        fresh += int(cell.get("fresh") or 0)
+    calendar, recorded, fresh = _window_counts(hours.get("BTCUSDT") or {}, start, now, end)
+    symbols = []
+    for symbol, cells in sorted(hours.items()):
+        _own_calendar, symbol_recorded, symbol_fresh = _window_counts(cells, start, now, end)
+        share = None if calendar == 0 else symbol_fresh / calendar
+        symbols.append({
+            "symbol": symbol,
+            "recorded": symbol_recorded,
+            "fresh": symbol_fresh,
+            "share": share,
+        })
+    below = [
+        row for row in symbols
+        if row["share"] is not None and row["share"] < QUALITY_FRESH_SHARE
+    ]
     remaining = max(0, end - int(now))
     ceiling = fresh + remaining
     need = QUALITY_FRESH_SHARE * span
@@ -178,9 +222,11 @@ def prospective_outlook(root: Path, now: int) -> dict:
             if stamp is None or int(stamp) < start or int(stamp) > int(now):
                 continue
             latencies.append(row)
+
     def _pick(name: str):
         values = [row.get(name) for row in latencies if row.get(name) is not None]
         return None if not values else values[-1]
+
     return {
         "start": start,
         "end": end,
@@ -197,6 +243,9 @@ def prospective_outlook(root: Path, now: int) -> dict:
         "gateway_p95": _pick("gateway_p95"),
         "gateway_p99": _pick("gateway_p99"),
         "samples": len(latencies),
+        "symbols": symbols,
+        "symbols_below_95": [row["symbol"] for row in below],
+        "gap": _window_gap(root, start, now),
         "old_window_passes": False,
     }
 
@@ -221,13 +270,35 @@ def render_prospective(root: Path, hours: int, now: int) -> str:
         f"- Календарь проверки, с: {view['calendar']}.",
         f"- Записано секунд BTC: {view['btc_recorded']}.",
         f"- Свежих секунд BTC: {view['btc_fresh']}.",
-        f"- Доля свежих от календарных секунд: {share_text}.",
-        f"- Пропущено секунд: {view['missing_seconds']}. Причина: коллектор не закрыл их в пределах удержания котировки. Записанная секунда без свежести — в ней не было своего orderbook.1.",
-        f"- Задержка шлюза, последняя минутная отметка, мс: p50 {view['gateway_p50']}, p95 {view['gateway_p95']}, p99 {view['gateway_p99']}. Отметок: {view['samples']}.",
-        f"- Потолок доли, если весь остаток окна будет свежим: {ceiling_text}.",
-        f"- Порог 95% ещё достижим: {'да' if view['reachable'] else 'нет'}.",
+        f"- Доля свежих BTC от календарных секунд: {share_text}.",
+        f"- Пропущено секунд BTC: {view['missing_seconds']}. Причина: коллектор не закрыл их в пределах удержания котировки. Записанная секунда без свежести — в ней не было своего orderbook.1.",
+        f"- Задержка получения относительно биржевого времени, последняя минутная отметка, мс: p50 {view['gateway_p50']}, p95 {view['gateway_p95']}, p99 {view['gateway_p99']}. Отметок: {view['samples']}.",
+        f"- Потолок доли BTC, если весь остаток окна будет свежим: {ceiling_text}.",
+        f"- Порог 95% для BTC ещё достижим: {'да' if view['reachable'] else 'нет'}. Ориентир не переносится на остальные имена.",
+        "",
+        "Свежесть каждого инструмента считается тем же календарём, что и BTC. Доля ниже 95% здесь — диагностика, не новый порог.",
         "",
     ]
+    for row in view.get("symbols") or []:
+        row_share = row.get("share")
+        row_text = "нет данных" if row_share is None else f"{100 * row_share:.1f}%"
+        lines.append(
+            f"- {row['symbol']}: записано {row['recorded']}, свежих {row['fresh']}, доля {row_text}."
+        )
+    gap = view.get("gap") or {}
+    if gap:
+        lines.extend([
+            "",
+            f"- Разрыв внутри окна, с: {gap.get('duration_s')}. Возобновление: {gap.get('resume_iso')}.",
+            "- Этот разрыв не свежий и не заполнен поздней котировкой.",
+        ])
+    lines.extend([
+        "",
+        "Свежесть стакана до и после 15 декабря 2026, 13:42:27 Asia/Dubai, считается одинаково: своя секунда получения и возраст не больше 3 секунд.",
+        "Глубина, сделки, ликвидации и тикер до этого момента при позднем закрытии могли прийти уже из следующей секунды. Времени sealed_ms у тех строк нет, поэтому доступность алгоритму для них не измерена.",
+        "После 13:42:27 строка доступна алгоритму в sealed_ms и не содержит сообщения, полученного после конца своей секунды. Эти поля со строками до разреза не складываются. Старт окна и порог не сдвинуты.",
+        "",
+    ])
     return "\n".join(lines)
 
 
