@@ -20,6 +20,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from research.forward_report import disk_forecast, write
+from research.catalog_census import write_census_if_due
 from research.quality_horizon import register_window, write_if_due, write_prospective_if_due
 from research.forward_rules import ready_days
 from research.telegram_notes import (
@@ -484,6 +485,7 @@ def once(root: Path) -> None:
     register_window(research)
     write_if_due(research, int(time.time()))
     write_prospective_if_due(research, int(time.time()))
+    write_census_if_due(research, time.time())
     write(research, daily=False)
     record_monitor(research, time.time())
     notify(research)

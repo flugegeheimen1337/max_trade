@@ -357,6 +357,23 @@ def hypothesis_lines(facts: dict) -> list[str]:
     return lines
 
 
+def _ms300_line(facts: dict) -> str:
+    census = facts.get("ms300_census") or {}
+    ends = census.get("unique_ends")
+    if ends is None:
+        return (
+            "MS-300-v2 не запущен. Общий срок даёт 77 событий, Kish 200 при этой группировке недостижим. "
+            "Старый ms-300 хранится отдельно."
+        )
+    fresh = census.get("new_ends")
+    arrived = "ещё нет второй отметки" if fresh is None else str(fresh)
+    return (
+        f"MS-300-v2 не запущен. Общих сроков сейчас {ends}, "
+        f"новых с прошлой отметки {arrived}, за границей следующих суток {census.get('beyond_next_day', 0)}. "
+        "Kish 200 по одной отметке не объявляется. Старый ms-300 хранится отдельно."
+    )
+
+
 def _poly_gate(row: dict, limit: int | None):
     if limit is None:
         return None
@@ -393,10 +410,18 @@ def poly_lines(facts: dict) -> list[str]:
             f"готовность {flag(row.get('ready_to_evaluate'))} · "
             f"прирост за окно {growth}"
         )
-    lines.append(
-        "MS-300-v2 не запущен. Общий срок даёт 77 событий, Kish 200 при этой группировке недостижим. "
-        "Старый ms-300 хранится отдельно."
-    )
+    lines.append(_ms300_line(facts))
+    bins = facts.get("ms60_bins") or {}
+    if bins:
+        parts = []
+        for minutes in (5, 10, 30, 60):
+            item = bins.get(str(minutes)) or {}
+            score = item.get("kish")
+            parts.append(f"{minutes} мин {'нет данных' if score is None else score}")
+        lines.append(
+            "Диагностика зависимости MS-60, Kish при склейке слотов: " + ", ".join(parts) + ". "
+            "Зарегистрированный критерий остаётся пятиминутным слотом."
+        )
     lines.extend(_poly_groups("60 с", protocols.get("ms-60", {}).get("by_hypothesis") or [], valid_need))
     lines.extend(_poly_groups("300 с", protocols.get("ms-300", {}).get("by_hypothesis") or [], valid_need))
     known = {"MS01", "MS02", "MS03", "MS04", "MS05", "MS06"}
@@ -1189,10 +1214,50 @@ def _samples(research: Path) -> list[dict]:
     return [row for row in _rows(path)]
 
 
+def _kish(counts: dict) -> float:
+    values = [int(value) for value in counts.values() if int(value) > 0]
+    if not values:
+        return 0.0
+    return (sum(values) ** 2) / sum(value * value for value in values)
+
+
+def _ms60_bins() -> dict:
+    """Kish if neighboring slots are glued. The registered cluster stays five minutes."""
+    path = POLY_ROOT / "data" / "iter10" / "observations.jsonl"
+    groups = {5: {}, 10: {}, 30: {}, 60: {}}
+    if not path.exists():
+        return {}
+    for row in _rows(path):
+        if row.get("protocol") != "ms-60" or row.get("valid") is not True:
+            continue
+        cluster = str(row.get("event_cluster") or "")
+        if not cluster.startswith("slot:"):
+            continue
+        try:
+            end = int(cluster.split(":", 1)[1])
+        except ValueError:
+            continue
+        for minutes, store in groups.items():
+            key = end // (minutes * 60)
+            store[key] = int(store.get(key) or 0) + 1
+    return {
+        str(minutes): {"events": len(store), "kish": round(_kish(store), 2)}
+        for minutes, store in groups.items()
+    }
+
+
 def _quality_outlook(research: Path, now: int) -> dict:
     from research.quality_horizon import prospective_outlook
     try:
         return prospective_outlook(research, now)
+    except (OSError, json.JSONDecodeError, ValueError, TypeError):
+        return {}
+
+
+def _ms300_census(research: Path) -> dict:
+    from research.catalog_census import latest_census
+    try:
+        return latest_census(research)
     except (OSError, json.JSONDecodeError, ValueError, TypeError):
         return {}
 
@@ -1269,6 +1334,8 @@ def report_facts(research: Path, now: float | None = None, collectors: dict | No
         "confirmed_profitable": [],
         "quality_outlook": _quality_outlook(research, int(unix)),
         "ram_previous_gb": _previous_ram(research),
+        "ms60_bins": _ms60_bins(),
+        "ms300_census": _ms300_census(research),
     }
 
 

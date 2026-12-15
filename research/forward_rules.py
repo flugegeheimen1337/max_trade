@@ -115,7 +115,12 @@ class SymbolState:
         self.bbo: tuple[float, float, float, float] | None = None
         self.bbo_fresh = False
         self.bbo_received_ms: int | None = None
-        self.bbo_by_second: dict[int, tuple[float, float, float, float, int]] = {}
+        self.bbo_by_second: dict[int, tuple] = {}
+        self.depth_by_second: dict[int, tuple[tuple[float, float, float, float], int]] = {}
+        self.depth_received_ms: int | None = None
+        self.trades_by_second: dict[int, list[tuple[str, float]]] = {}
+        self.liqs_by_second: dict[int, list[tuple[str, float]]] = {}
+        self.ticker_by_second: dict[int, tuple] = {}
         self.next_funding: int | None = None
         self.depth_now: tuple[float, float, float, float] | None = None
         self.depth_fresh = False
@@ -146,7 +151,8 @@ class SymbolState:
         self.fresh_bbo_seconds = 0
         self.invalid_sides = 0
 
-    def on_bbo(self, bid: float, ask: float, bid_size: float, ask_size: float, received_ms: int | None = None) -> None:
+    def on_bbo(self, bid: float, ask: float, bid_size: float, ask_size: float, received_ms: int | None = None,
+               exchange_ms: int | None = None, match_ms: int | None = None) -> None:
         if bid > 0 and ask > bid and bid_size >= 0 and ask_size >= 0:
             self.bbo = (bid, ask, bid_size, ask_size)
             self.bbo_fresh = True
@@ -154,15 +160,28 @@ class SymbolState:
                 received_ms = int(received_ms)
                 self.bbo_received_ms = received_ms
                 second = received_ms // 1000
-                self.bbo_by_second[second] = (bid, ask, bid_size, ask_size, received_ms)
-                for old in [key for key in self.bbo_by_second if key < second - QUOTE_RETAIN_SECONDS]:
-                    del self.bbo_by_second[old]
+                self.bbo_by_second[second] = (
+                    bid, ask, bid_size, ask_size, received_ms, exchange_ms, match_ms,
+                )
+                self._drop_old(self.bbo_by_second, second)
 
-    def on_depth(self, notionals: tuple[float, float, float, float] | None) -> None:
+    def on_depth(self, notionals: tuple[float, float, float, float] | None, received_ms: int | None = None) -> None:
+        if received_ms is None:
+            self.depth_now = notionals
+            self.depth_fresh = notionals is not None
+            self.depth_received_ms = None
+            return
+        if notionals is None:
+            return
+        received_ms = int(received_ms)
+        second = received_ms // 1000
+        self.depth_by_second[second] = (notionals, received_ms)
+        self._drop_old(self.depth_by_second, second)
         self.depth_now = notionals
-        self.depth_fresh = notionals is not None
+        self.depth_received_ms = received_ms
+        self.depth_fresh = True
 
-    def on_ticker(self, mark, index, oi, funding, next_funding=None) -> None:
+    def on_ticker(self, mark, index, oi, funding, next_funding=None, received_ms: int | None = None) -> None:
         if mark is not None:
             self.mark = float(mark)
         if index is not None:
@@ -173,26 +192,38 @@ class SymbolState:
             self.funding = float(funding)
         if next_funding is not None:
             self.next_funding = int(float(next_funding))
+        if received_ms is not None:
+            received_ms = int(received_ms)
+            second = received_ms // 1000
+            self.ticker_by_second[second] = (
+                received_ms, self.mark, self.index, self.oi, self.funding, self.next_funding,
+            )
+            self._drop_old(self.ticker_by_second, second)
 
-    def on_trade(self, side: str, notional: float) -> None:
+    def on_trade(self, side: str, notional: float, received_ms: int | None = None) -> None:
         if side not in ("Buy", "Sell") or notional <= 0:
             self.invalid_sides += 1
             return
-        self.trades.append((side, notional))
+        self._keep_print(self.trades, self.trades_by_second, (side, notional), received_ms)
 
-    def on_liquidation(self, side: str, notional: float) -> None:
+    def on_liquidation(self, side: str, notional: float, received_ms: int | None = None) -> None:
         if side not in ("Buy", "Sell") or notional <= 0:
             self.invalid_sides += 1
             return
-        self.liqs.append((side, notional))
+        self._keep_print(self.liqs, self.liqs_by_second, (side, notional), received_ms)
 
-    def close_second(self, second: int) -> tuple[dict, list[dict]]:
+    def close_second(self, second: int, sealed_ms: int | None = None) -> tuple[dict, list[dict]]:
         self._thresholds(second)
         bid = ask = bid_size = ask_size = None
         mid = micro = spread = None
+        received_ms = exchange_ms = match_ms = None
         saved = self.bbo_by_second.pop(second, None)
         if saved is not None:
-            bid, ask, bid_size, ask_size, received_ms = saved
+            bid, ask, bid_size, ask_size, received_ms = saved[:5]
+            if len(saved) > 5:
+                exchange_ms = saved[5]
+            if len(saved) > 6:
+                match_ms = saved[6]
             age = (second + 1) * 1000 - received_ms
             fresh = 0 <= age <= QUOTE_MAX_AGE_MS
         elif self.bbo_received_ms is None and self.bbo_fresh and self.bbo is not None:
@@ -210,15 +241,18 @@ class SymbolState:
         else:
             bid = ask = bid_size = ask_size = None
             fresh = False
-        depth = self.depth_now if self.depth_fresh else None
+        self.trades = self._take_prints(self.trades, self.trades_by_second, second)
+        self.liqs = self._take_prints(self.liqs, self.liqs_by_second, second)
+        depth = self._depth_known_by(second)
+        mark, index, oi, funding, next_funding = self._ticker_known_by(second)
         previous = self.mids[-1] if self.mids else None
         move = abs(mid / previous - 1) if previous and mid else None
         had_trade = bool(self.trades)
         trade_notional = sum(size for _, size in self.trades)
         had_liq = bool(self.liqs)
-        had_depth = self.depth_fresh
+        had_depth = depth is not None
         signals = self._signals(second, mid, micro, spread, depth, fresh)
-        self._remember(second, mid, spread, fresh)
+        self._remember(second, mid, spread, fresh, oi)
         row = {
             "s": self.symbol, "t": second, "fresh": fresh,
             "bid": bid, "ask": ask, "bid_size": bid_size, "ask_size": ask_size,
@@ -227,14 +261,17 @@ class SymbolState:
             "ask10": None if depth is None else depth[1],
             "bid50": None if depth is None else depth[2],
             "ask50": None if depth is None else depth[3],
-            "mark": self.mark, "index": self.index, "oi": self.oi, "funding": self.funding,
-            "next_funding": self.next_funding, "age_ms": age,
+            "mark": mark, "index": index, "oi": oi, "funding": funding,
+            "next_funding": next_funding, "age_ms": age,
+            "recv_ms": received_ms, "ex_ms": exchange_ms, "match_ms": match_ms,
+            "sealed_ms": sealed_ms,
         }
         self.trades = []
         self.liqs = []
         if self.bbo_received_ms is None or self.bbo_received_ms // 1000 <= second:
             self.bbo_fresh = False
-        self.depth_fresh = False
+        if not self.depth_by_second:
+            self.depth_fresh = False
         self.seconds += 1
         if fresh:
             self.fresh_bbo_seconds += 1
@@ -321,7 +358,56 @@ class SymbolState:
             "extra": extra or {},
         })
 
-    def _remember(self, second: int, mid, spread, fresh: bool) -> None:
+    def _drop_old(self, store: dict, second: int) -> None:
+        for old in [key for key in store if key < second - QUOTE_RETAIN_SECONDS]:
+            del store[old]
+
+    def _keep_print(self, unbound: list, store: dict, item: tuple[str, float], received_ms: int | None) -> None:
+        if received_ms is None:
+            unbound.append(item)
+            return
+        second = int(received_ms) // 1000
+        store.setdefault(second, []).append(item)
+        self._drop_old(store, second)
+
+    def _take_prints(self, unbound: list, store: dict, second: int) -> list:
+        owned = list(store.pop(second, []))
+        if store:
+            return owned
+        owned.extend(unbound)
+        unbound.clear()
+        return owned
+
+    def _depth_known_by(self, second: int):
+        """Last depth received before this second ended, and not older than five seconds."""
+        if self.depth_by_second:
+            end = (second + 1) * 1000
+            best = None
+            best_recv = -1
+            for notionals, recv_ms in self.depth_by_second.values():
+                if recv_ms >= end or end - recv_ms > 5000:
+                    continue
+                if recv_ms >= best_recv:
+                    best = notionals
+                    best_recv = recv_ms
+            return best
+        if self.depth_fresh and self.depth_received_ms is None:
+            return self.depth_now
+        return None
+
+    def _ticker_known_by(self, second: int):
+        if not self.ticker_by_second:
+            return self.mark, self.index, self.oi, self.funding, self.next_funding
+        end = (second + 1) * 1000
+        best = None
+        for item in self.ticker_by_second.values():
+            if item[0] < end and (best is None or item[0] >= best[0]):
+                best = item
+        if best is None:
+            return None, None, None, None, None
+        return best[1], best[2], best[3], best[4], best[5]
+
+    def _remember(self, second: int, mid, spread, fresh: bool, oi) -> None:
         if mid is not None:
             self.mids.append(mid)
         if spread is not None and fresh:
@@ -342,8 +428,8 @@ class SymbolState:
                 self.oi_samples.append(abs(change))
         for _, trade_notional in self.trades:
             self.trade_points.append((second, trade_notional))
-        if self.oi is not None:
-            self.oi_points.append((second, self.oi))
+        if oi is not None:
+            self.oi_points.append((second, oi))
 
     def _liq_sum(self, second: int, window: int) -> float:
         total = sum(value for stamp, value in self.liq_seconds if second - window < stamp <= second)

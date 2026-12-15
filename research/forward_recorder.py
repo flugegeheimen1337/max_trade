@@ -6,7 +6,9 @@ Disk writes are batched off the receive loop. Raw pushes are not stored. One
 state row per symbol is written each receipt-second. No keys and no orders.
 
 Quote freshness is unchanged: a quote older than three seconds is not a fill,
-and a missing second is not filled from a later quote.
+and a missing second is not filled from a later quote. Depth, trades and the
+ticker on a second are only messages received before that second ended. The
+row keeps the exchange stamp, the local receive time and the seal time apart.
 """
 
 from __future__ import annotations
@@ -146,8 +148,10 @@ class Recorder:
             bids = data.get("b") or []
             asks = data.get("a") or []
             if bids and asks:
-                self.states[symbol].on_bbo(float(bids[0][0]), float(asks[0][0]), float(bids[0][1]), float(asks[0][1]),
-                                           int(received * 1000))
+                self.states[symbol].on_bbo(
+                    float(bids[0][0]), float(asks[0][0]), float(bids[0][1]), float(asks[0][1]),
+                    int(received * 1000), _num(message.get("ts")), _num(message.get("cts")),
+                )
             if self.sync_io:
                 self.drain()
             return
@@ -175,6 +179,10 @@ class Recorder:
         stored["last"] = received
         if update_id is not None:
             stored["u"] = int(update_id)
+        if stored["ready"] and symbol in self.states:
+            self.states[symbol].on_depth(
+                depth_notionals(stored["bids"], stored["asks"]), int(received * 1000),
+            )
         if self.sync_io:
             self.drain()
 
@@ -194,7 +202,7 @@ class Recorder:
             side = item.get("S")
             stamp = item.get("T")
             if liquidation:
-                state.on_liquidation(str(side), notional)
+                state.on_liquidation(str(side), notional, int(received * 1000))
                 continue
             trade_id = item.get("i")
             trade_key = str(trade_id) if trade_id else None
@@ -207,7 +215,7 @@ class Recorder:
                 if previous is not None and (current < previous or current - previous > 300_000):
                     self.gaps += 1
                 self.last_trade[symbol] = current
-            state.on_trade(str(side), notional)
+            state.on_trade(str(side), notional, int(received * 1000))
             self._append("trades", {"s": symbol, "side": side, "notional": notional, "t": stamp,
                                     "received": int(received * 1000), "id": trade_id})
             if trade_key:
@@ -227,18 +235,14 @@ class Recorder:
                          int(received * 1000))
         state.on_ticker(_num(data.get("markPrice")), _num(data.get("indexPrice")),
                         _num(data.get("openInterest")), _num(data.get("fundingRate")),
-                        _num(data.get("nextFundingTime")))
+                        _num(data.get("nextFundingTime")), int(received * 1000))
 
     def flush(self, second: int) -> None:
-        now = time.time()
+        sealed_ms = int(time.time() * 1000)
         rows = []
         new_signals = []
         for symbol, state in self.states.items():
-            if symbol in self.books:
-                stored = self.books[symbol]
-                fresh = stored["ready"] and now - stored["last"] <= 5
-                state.on_depth(depth_notionals(stored["bids"], stored["asks"]) if fresh else None)
-            row, signals = state.close_second(second)
+            row, signals = state.close_second(second, sealed_ms=sealed_ms)
             self._note_cover(symbol, second, getattr(state, "last_cover", {}))
             rows.append(row)
             new_signals.extend(signals)

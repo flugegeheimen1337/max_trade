@@ -278,6 +278,37 @@ def test_a_late_clock_closes_the_second_that_owns_the_quote():
     assert flush_through == 149
 
 
+def test_a_late_close_does_not_use_a_later_message():
+    from research.forward_rules import SymbolState
+    state = SymbolState("BTCUSDT", True)
+    state.on_bbo(100, 100.1, 1, 1, received_ms=3_100, exchange_ms=5_100, match_ms=3_040)
+    state.on_depth((1.0, 1.0, 2.0, 2.0), received_ms=3_200)
+    state.on_trade("Buy", 10, received_ms=3_400)
+    state.on_ticker(100, 100, 5, 0.0001, 9, received_ms=3_500)
+    state.on_bbo(140, 140.1, 1, 1, received_ms=5_100, exchange_ms=5_050, match_ms=5_040)
+    state.on_depth((9.0, 9.0, 9.0, 9.0), received_ms=5_200)
+    state.on_trade("Sell", 80, received_ms=5_300)
+    state.on_ticker(140, 140, 8, 0.0002, 11, received_ms=5_400)
+    early, _ = state.close_second(3, sealed_ms=8_000)
+    assert early["bid"] == 100
+    assert early["fresh"] is True
+    assert early["age_ms"] == 900
+    assert early["recv_ms"] == 3_100
+    assert early["ex_ms"] == 5_100
+    assert early["match_ms"] == 3_040
+    assert early["sealed_ms"] == 8_000
+    assert early["bid10"] == 1.0
+    assert early["mark"] == 100
+    later, _signals = state.close_second(5, sealed_ms=8_100)
+    assert later["bid"] == 140
+    assert later["bid10"] == 9.0
+    assert later["mark"] == 140
+    assert later["recv_ms"] == 5_100
+    points = list(state.trade_points)
+    assert (3, 10) in points
+    assert (5, 80) in points
+
+
 def test_new_quality_window_does_not_write_before_its_hour(tmp_path):
     from research.forward_rules import QUALITY_WINDOW_2_START
     from research.quality_horizon import prospective_outlook, write_prospective_if_due
