@@ -127,8 +127,9 @@ def test_host_off_does_not_fill_pending_or_count_as_fresh(tmp_path):
     }), encoding="utf-8")
     quality = tmp_path / "quality"
     quality.mkdir()
-    (quality / f"hourly-{day}-iteration-24.3.json").write_text(json.dumps({
-        "period": "iteration-24.3",
+    from research.forward_recorder import PERIOD
+    (quality / f"hourly-{day}-{PERIOD}.json").write_text(json.dumps({
+        "period": PERIOD,
         "hourly": {"BTCUSDT": {"499155": {
             "seconds": 1944, "fresh": 1241, "trade": 1339, "liq": 31, "depth": 1944,
             "liq_fresh": 18, "trade_fresh": 1038, "spike": 1078, "spike_fresh": 812,
@@ -159,7 +160,7 @@ def test_host_off_does_not_fill_pending_or_count_as_fresh(tmp_path):
     assert recorder.hourly["BTCUSDT"][499155]["seconds"] == 1944
     recorder._note_cover("BTCUSDT", 499160 * 3600, {"fresh": True, "depth": True})
     recorder._write_coverage()
-    stored = json.loads((quality / f"hourly-{day}-iteration-24.3.json").read_text(encoding="utf-8"))
+    stored = json.loads((quality / f"hourly-{day}-{PERIOD}.json").read_text(encoding="utf-8"))
     assert stored["hourly"]["BTCUSDT"]["499155"]["fresh"] == 1241
     assert stored["hourly"]["BTCUSDT"]["499160"]["fresh"] == 1
     assert "499156" not in stored["hourly"]["BTCUSDT"]
@@ -260,3 +261,28 @@ def test_quality_windows_count_the_gap_as_uncovered(tmp_path):
     assert any("Пересечение с окном 14 суток: 6000.000 с" in line for line in described)
     closed = note_resume(path, resume)
     assert closed["resume_received_ms"] == resume
+
+
+def test_a_late_clock_closes_the_second_that_owns_the_quote():
+    from research.forward_rules import SymbolState, seconds_to_close
+    state = SymbolState("BTCUSDT", False)
+    state.on_bbo(100, 100.1, 1, 1, received_ms=1_000_100)
+    state.on_bbo(101, 101.1, 1, 1, received_ms=1_010_100)
+    row, _signals = state.close_second(1000)
+    assert row["fresh"] is True
+    assert row["bid"] == 100
+    expire_through, flush_through = seconds_to_close(100, 107)
+    assert (expire_through, flush_through) == (100, 106)
+    expire_through, flush_through = seconds_to_close(100, 150)
+    assert expire_through == 119
+    assert flush_through == 149
+
+
+def test_new_quality_window_does_not_write_before_its_hour(tmp_path):
+    from research.forward_rules import QUALITY_WINDOW_2_START
+    from research.quality_horizon import prospective_outlook, write_prospective_if_due
+    assert write_prospective_if_due(tmp_path, QUALITY_WINDOW_2_START + 3599) == []
+    view = prospective_outlook(tmp_path, QUALITY_WINDOW_2_START + 10)
+    assert view["old_window_passes"] is False
+    assert view["reachable"] is True
+    assert view["btc_fresh"] == 0

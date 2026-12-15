@@ -342,9 +342,18 @@ def hypothesis_lines(facts: dict) -> list[str]:
             f"число и срок {flag(item.get('ready'))}"
         )
     lines.append(
-        "Оценка закрыта. Окно качества 14 суток заканчивается 24 декабря 2026, 14:38 Asia/Dubai. "
-        "Если окно не пройдено, оценка не открывается сама. Доходность не считалась."
+        "Оценка закрыта. Окно до 24 декабря 2026, 14:38 Asia/Dubai, математически не проходит порог 95%. "
+        "Критерий не изменён. Если окно не пройдено, оценка не открывается сама. Доходность не считалась."
     )
+    outlook = facts.get("quality_outlook") or {}
+    if outlook.get("start"):
+        share = outlook.get("fresh_share")
+        share_text = "ещё нет секунд" if share is None else f"{100 * float(share):.1f}%"
+        reachable = "да" if outlook.get("reachable") else "нет"
+        lines.append(
+            f"Новое окно с {stamp(datetime.fromtimestamp(int(outlook['start']), DUBAI))}: "
+            f"свежесть {share_text} · порог 95% достижим: {reachable}."
+        )
     return lines
 
 
@@ -375,12 +384,19 @@ def poly_lines(facts: dict) -> list[str]:
         shown = "нет данных" if effective is None else f"{float(effective):.2f}"
         grown = (facts.get("poly_growth") or {}).get(name)
         growth = "нет данных" if grown is None else f"{grown} валидных"
+        days = row.get("calendar_days")
+        calendar = "нет данных" if days is None else f"{float(days):.1f}/14 сут"
         lines.append(
             f"<b>{name}</b> · эфф. выборка {shown} · "
-            f"порог {flag(_poly_gate(row, valid_need))} · "
+            f"число {flag(_poly_gate(row, valid_need))} · "
+            f"календарь {calendar} · "
             f"готовность {flag(row.get('ready_to_evaluate'))} · "
             f"прирост за окно {growth}"
         )
+    lines.append(
+        "MS-300-v2 не запущен. Общий срок даёт 77 событий, Kish 200 при этой группировке недостижим. "
+        "Старый ms-300 хранится отдельно."
+    )
     lines.extend(_poly_groups("60 с", protocols.get("ms-60", {}).get("by_hypothesis") or [], valid_need))
     lines.extend(_poly_groups("300 с", protocols.get("ms-300", {}).get("by_hypothesis") or [], valid_need))
     known = {"MS01", "MS02", "MS03", "MS04", "MS05", "MS06"}
@@ -544,7 +560,12 @@ def resource_lines(facts: dict) -> list[str]:
         total = size_text(trade + poly)
     return [
         f"CPU load {esc(load_text)}",
-        f"RAM доступно {('нет данных' if ram is None else f'{float(ram):.2f} ГБ')}",
+        f"RAM доступно {('нет данных' if ram is None else f'{float(ram):.2f} ГБ')}"
+        + (
+            " · предыдущей отметки нет"
+            if facts.get("ram_previous_gb") is None or ram is None
+            else f" · {float(ram) - float(facts['ram_previous_gb']):+.2f} ГБ к прошлой часовой отметке"
+        ),
         f"диск свободен {('нет данных' if disk is None else f'{float(disk):.2f} ГБ')}",
         f"данные Max Trade за сутки {size_text(trade)} (каталоги и архив)",
         f"данные Max Poly за сутки {size_text(poly)} (каталог data)",
@@ -645,6 +666,7 @@ def daily_sections(facts: dict) -> list[str]:
         "\n".join([
             "<b>Арбитраж и маркетмейкинг</b>",
             f"после комиссий на валидной книге: {'нет данных' if after is None else after}",
+            "Это наблюдение на валидной книге, не подтверждённое исполнение.",
             f"подтверждённых виртуальных исполнений: {'нет данных' if mm is None else mm}",
             "Доходность незавершённых исследований не считалась.",
         ]),
@@ -1167,6 +1189,21 @@ def _samples(research: Path) -> list[dict]:
     return [row for row in _rows(path)]
 
 
+def _quality_outlook(research: Path, now: int) -> dict:
+    from research.quality_horizon import prospective_outlook
+    try:
+        return prospective_outlook(research, now)
+    except (OSError, json.JSONDecodeError, ValueError, TypeError):
+        return {}
+
+
+def _previous_ram(research: Path):
+    for row in reversed(_rows(research / "forward" / "monitor_samples.jsonl")):
+        if row.get("mem_available_gb") is not None:
+            return row.get("mem_available_gb")
+    return None
+
+
 def report_facts(research: Path, now: float | None = None, collectors: dict | None = None) -> dict:
     moment = datetime.fromtimestamp(now, DUBAI) if now else datetime.now(DUBAI)
     unix = moment.timestamp()
@@ -1230,6 +1267,8 @@ def report_facts(research: Path, now: float | None = None, collectors: dict | No
         "scanner_age_s": _age(unix, scanner.get("asof_unix")),
         "scanner_unix": scanner.get("asof_unix"),
         "confirmed_profitable": [],
+        "quality_outlook": _quality_outlook(research, int(unix)),
+        "ram_previous_gb": _previous_ram(research),
     }
 
 
@@ -1252,19 +1291,24 @@ def _day_errors(research: Path, now: float) -> list[str]:
     if total:
         rendered = ", ".join(f"{code}: {count}" for code, count in sorted(counts.items()))
         lines.append(f"Polymarket, закрытия с длительностью: {total} ({rendered}), книг восстановлено {restored}")
-    external: dict[str, int] = {}
+    external_err: dict[str, int] = {}
+    external_n: dict[str, int] = {}
     available = False
     for row in _rows(POLY_ROOT / "data" / "iter10" / "external.jsonl"):
         available = True
         moment = row.get("receive_unix")
-        if moment is None or now - float(moment) > 86400 or row.get("ok") is not False:
+        if moment is None or now - float(moment) > 86400:
             continue
         source = str(row.get("source") or "источник")
-        external[source] = external.get(source, 0) + 1
+        external_n[source] = external_n.get(source, 0) + 1
+        if row.get("ok") is False:
+            external_err[source] = external_err.get(source, 0) + 1
     if not available and not (POLY_ROOT / "data" / "iter10" / "external.jsonl").exists():
         lines.append("внешние источники: журнал недоступен")
-    for source, count in sorted(external.items()):
-        lines.append(f"{source}: ошибок {count}")
+    for source, count in sorted(external_n.items()):
+        err = external_err.get(source, 0)
+        percent = 0.0 if count == 0 else 100.0 * err / count
+        lines.append(f"{source}: ошибок {err} из {count} ({percent:.1f}%)")
     alert_path = research / "forward" / "alerts.jsonl"
     for row in _rows(alert_path):
         moment = row.get("t")
@@ -1295,6 +1339,12 @@ def record_monitor(research: Path, now: float) -> None:
     for name, book in (latest.get("paper") or {}).items():
         close[name] = book.get("estimated_liquidation_value")
     buckets = {name: (latest.get("hypotheses") or {}).get(name, {}).get("buckets") for name in HORIZONS}
-    row = {"t": int(now), "close": close, "buckets": buckets}
+    resources = latest.get("resources") or {}
+    row = {
+        "t": int(now),
+        "close": close,
+        "buckets": buckets,
+        "mem_available_gb": resources.get("mem_available_gb"),
+    }
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(row, ensure_ascii=False) + "\n")

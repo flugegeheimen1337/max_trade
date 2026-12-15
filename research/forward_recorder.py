@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import threading
 import time
 from collections import deque
 from datetime import UTC, datetime
@@ -31,8 +32,10 @@ from research.forward_rules import (
     depth_notionals,
     level1_update,
     note_prices,
+    QUALITY_WINDOW_2_START,
     quality_window_end,
     ready,
+    seconds_to_close,
 )
 
 HYPOTHESES = (
@@ -41,7 +44,7 @@ HYPOTHESES = (
 )
 
 URL = "wss://stream.bybit.com/v5/public/linear"
-PERIOD = "iteration-24.3"
+PERIOD = "iteration-24.5"
 VOL_BINS = (("calm", 0.0001), ("1bp", 0.0005), ("5bp", 0.002), ("20bp", 10.0))
 
 
@@ -268,8 +271,6 @@ class Recorder:
         for item in done_all:
             self._outcome(item, second)
         self._persist()
-        if self._index is not None:
-            self._index.commit()
         if self.sync_io:
             self.drain()
 
@@ -316,7 +317,6 @@ class Recorder:
             return ordered[min(len(ordered) - 1, int(q * (len(ordered) - 1)))]
         import os
         import resource
-        self.drain()
         self._note_trade_offset()
         self._write_coverage()
         status = {
@@ -358,6 +358,39 @@ class Recorder:
             "quarantined_lines": self.quarantined,
         }
         (self.out / "status.json").write_text(json.dumps(status, indent=1) + "\n", encoding="utf-8")
+        self._note_latency(pct)
+
+    def _note_latency(self, pct) -> None:
+        """One minute of latency for the new window. Older periods are not appended."""
+        now = int(time.time())
+        if now < QUALITY_WINDOW_2_START:
+            return
+        folder = self.out / "quality"
+        folder.mkdir(parents=True, exist_ok=True)
+        row = {
+            "t": now,
+            "gateway_p50": pct(self.gateway_ms, 0.5),
+            "gateway_p95": pct(self.gateway_ms, 0.95),
+            "gateway_p99": pct(self.gateway_ms, 0.99),
+            "queue_p50": pct(self.queue_ms, 0.5),
+            "queue_p95": pct(self.queue_ms, 0.95),
+            "process_p50": pct(self.process_ms, 0.5),
+            "disk_p50": pct(self._writer.disk_ms, 0.5),
+            "disk_p95": pct(self._writer.disk_ms, 0.95),
+        }
+        with (folder / f"latency-{PERIOD}.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row) + "\n")
+
+    def _commit_loop(self) -> None:
+        while True:
+            time.sleep(2)
+            index = self._index
+            if index is None:
+                continue
+            try:
+                index.commit()
+            except Exception as error:
+                print(f"trade index commit {error!r}", flush=True)
 
     def expire(self, start: int, end: int) -> None:
         """A late clock missed those seconds. Do not fill them with a later quote."""
@@ -719,7 +752,12 @@ async def _socket(name: str, topics: list[str], recorder: Recorder, incoming: as
                     arrived = time.time()
                     recorder.last_rx[name] = arrived
                     recorder.stall_open[name] = False
-                    await incoming.put((arrived, raw))
+                    message = json.loads(raw)
+                    # Level-1 quotes are stored before the queue, so a busy
+                    # consumer cannot close their second as empty.
+                    if name == "bbo" and isinstance(message, dict) and message.get("op") not in ("subscribe", "ping", "pong"):
+                        recorder.book(message, arrived)
+                    await incoming.put((arrived, message))
                     recorder.queue_hwm[name] = max(recorder.queue_hwm.get(name, 0), incoming.qsize())
         except Exception as error:
             recorder.reconnects[name] += 1
@@ -729,15 +767,17 @@ async def _socket(name: str, topics: list[str], recorder: Recorder, incoming: as
 
 async def _consume(name: str, recorder: Recorder, method: str, incoming: asyncio.Queue) -> None:
     while True:
-        arrived, raw = await incoming.get()
+        arrived, message = await incoming.get()
         started = time.time()
-        message = json.loads(raw)
+        if not isinstance(message, dict):
+            message = json.loads(message)
         if message.get("op") in ("subscribe", "ping", "pong"):
             if message.get("success") is False:
                 print(message, flush=True)
             continue
         mark = time.perf_counter()
-        getattr(recorder, method)(message, arrived)
+        if name != "bbo":
+            getattr(recorder, method)(message, arrived)
         recorder.note_lag(name, arrived, message, (started - arrived) * 1000, (time.perf_counter() - mark) * 1000)
 
 
@@ -750,10 +790,11 @@ async def _clock(recorder: Recorder) -> None:
             if wall - recorder.last_rx[name] > 30 and not recorder.stall_open[name]:
                 recorder.stalls[name] += 1
                 recorder.stall_open[name] = True
-        if now - 1 - recorder.last_closed > 2:
-            recorder.expire(recorder.last_closed + 1, now - 2)
-            recorder.last_closed = now - 2
-        while recorder.last_closed < now - 1:
+        expire_through, flush_through = seconds_to_close(recorder.last_closed, now)
+        if expire_through > recorder.last_closed:
+            recorder.expire(recorder.last_closed + 1, expire_through)
+            recorder.last_closed = expire_through
+        while recorder.last_closed < flush_through:
             recorder.last_closed += 1
             recorder.flush(recorder.last_closed)
         if now % 60 == 0 and recorder.last_status != now // 60:
@@ -764,6 +805,7 @@ async def _clock(recorder: Recorder) -> None:
 async def run(out: Path) -> None:
     recorder = Recorder(out)
     recorder.sync_io = False
+    threading.Thread(target=recorder._commit_loop, name="forward-index", daemon=True).start()
     recorder._mark_period()
     print(f"{datetime.now(UTC).isoformat()} id index ready period {PERIOD}", flush=True)
     market, bbo, depth = _topics()

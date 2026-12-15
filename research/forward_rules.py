@@ -38,6 +38,9 @@ LIQUIDATION_READY_DAYS = 90
 LIQUIDATION_HYPOTHESES = ("liquidation_cascade", "liquidation_exhaustion")
 BUCKET_SECONDS = 300
 QUOTE_MAX_AGE_MS = 3000
+# A quote stays in its own receipt-second this long, so a late clock can still
+# close that second. A later second never fills an earlier one.
+QUOTE_RETAIN_SECONDS = 30
 # Written for the later test. This module does not apply it to the live sample.
 FUTURE_T_MIN = 3.5
 TAKER = 0.00055
@@ -152,7 +155,7 @@ class SymbolState:
                 self.bbo_received_ms = received_ms
                 second = received_ms // 1000
                 self.bbo_by_second[second] = (bid, ask, bid_size, ask_size, received_ms)
-                for old in [key for key in self.bbo_by_second if key < second - 5]:
+                for old in [key for key in self.bbo_by_second if key < second - QUOTE_RETAIN_SECONDS]:
                     del self.bbo_by_second[old]
 
     def on_depth(self, notionals: tuple[float, float, float, float] | None) -> None:
@@ -513,6 +516,35 @@ QUALITY_WINDOW_DAYS = 14
 
 def quality_window_end() -> int:
     return QUALITY_WINDOW_START + QUALITY_WINDOW_DAYS * 86400
+
+
+# The failed window stays at QUALITY_WINDOW_START. This one starts on an hour
+# boundary chosen before the new collector seconds are read. It does not move
+# if the first hour is quiet or late, and it does not reset the hypothesis clock.
+QUALITY_WINDOW_2_START = 1797325200
+QUALITY_WINDOW_2_DAYS = 14
+QUALITY_FRESH_SHARE = 0.95
+
+
+def quality_window_2_end() -> int:
+    return QUALITY_WINDOW_2_START + QUALITY_WINDOW_2_DAYS * 86400
+
+
+def seconds_to_close(last_closed: int, now: int, retain: int = QUOTE_RETAIN_SECONDS) -> tuple[int, int]:
+    """Return (expire_through, flush_through).
+
+    Seconds after last_closed through expire_through were missed and are not
+    filled from a later quote. Seconds after that through flush_through are
+    closed from the quote stored in that same second.
+    """
+    flush_through = int(now) - 1
+    if flush_through <= int(last_closed):
+        return int(last_closed), int(last_closed)
+    oldest = flush_through - int(retain) + 1
+    expire_through = int(last_closed)
+    if oldest > int(last_closed) + 1:
+        expire_through = oldest - 1
+    return expire_through, flush_through
 
 
 def evaluation_block_reasons(started: int, now: int, buckets: int, name: str, *, quality_ok: bool) -> list[str]:
