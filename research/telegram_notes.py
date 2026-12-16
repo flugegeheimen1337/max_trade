@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import json
+import os
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -674,7 +675,10 @@ def _disk_forecast_line(facts: dict) -> str:
     days = forecast.get("days_remaining")
     if per_day is None or free is None or days is None:
         return "прогноз диска: нет двух отметок за час или прирост не положительный"
-    return f"прогноз диска: {float(per_day):.2f} ГБ/сут, свободно {float(free):.0f} ГБ, хватит на {float(days):.0f} сут"
+    return (
+        f"прогноз свободного места: {float(per_day):.2f} ГБ/сут по обеим лабораториям, "
+        f"свободно {float(free):.0f} ГБ, хватит на {float(days):.0f} сут"
+    )
 
 
 def _collector_uptime_line(facts: dict) -> str:
@@ -685,6 +689,52 @@ def _collector_uptime_line(facts: dict) -> str:
     return f"коллектор Bybit работает {up_text}, автоматических восстановлений {count}"
 
 
+def process_uptime_s(needle: str, now: float, proc: Path = Path("/proc")) -> float | None:
+    """Seconds since the process with this command text was started.
+
+    The research epoch stored in status is not this clock. A restart keeps
+    that epoch and still starts a new process.
+    """
+    try:
+        ticks = os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError):
+        return None
+    boot = None
+    try:
+        for line in (proc / "stat").read_text(encoding="utf-8").splitlines():
+            if line.startswith("btime "):
+                boot = float(line.split()[1])
+                break
+    except OSError:
+        return None
+    if boot is None:
+        return None
+    try:
+        entries = list(proc.iterdir())
+    except OSError:
+        return None
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            command = (entry / "cmdline").read_bytes().replace(b"\x00", b" ").decode("utf-8", "replace")
+            stat = (entry / "stat").read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if needle not in command:
+            continue
+        end = stat.rfind(")")
+        fields = stat[end + 2:].split() if end >= 0 else []
+        if len(fields) < 20:
+            continue
+        try:
+            started = boot + int(fields[19]) / float(ticks)
+        except (TypeError, ValueError, ZeroDivisionError):
+            continue
+        return max(0.0, float(now) - started)
+    return None
+
+
 def _pilot_line(facts: dict) -> str:
     pilot = facts.get("ms300_pilot") or {}
     if not pilot:
@@ -692,11 +742,19 @@ def _pilot_line(facts: dict) -> str:
     kish = pilot.get("kish")
     events = pilot.get("events_with_valid")
     unique = pilot.get("unique_ends_available")
+    missed = pilot.get("missed_observations")
+    share = pilot.get("missed_share")
     kish_text = "нет" if kish is None else f"{float(kish):.1f}"
+    missed_text = "нет данных" if missed is None else str(int(missed))
+    share_text = "нет данных" if share is None else f"{100 * float(share):.0f}%"
+    subscribed = pilot.get("subscribed_markets")
+    subscribed_text = "нет данных" if subscribed is None else str(int(subscribed))
     return (
-        f"пилот MS-300-v2: доступно сроков {unique if unique is not None else 'нет данных'}, "
-        f"событий с валидным наблюдением {events if events is not None else 'нет данных'}, "
-        f"Kish {kish_text}. Это не основная выборка и не доходность."
+        f"пилот MS-300-v2: сроков {unique if unique is not None else 'нет данных'}, "
+        f"в подписке {subscribed_text}, событий с наблюдением "
+        f"{events if events is not None else 'нет данных'}, Kish {kish_text}, "
+        f"пропущено наблюдений {missed_text} ({share_text}). "
+        "Это не основная выборка и не доходность."
     )
 
 
@@ -1396,6 +1454,9 @@ def _ms300_pilot() -> dict:
         "kish": payload.get("kish"),
         "events_with_valid": payload.get("events_with_valid"),
         "unique_ends_available": payload.get("unique_ends_available"),
+        "subscribed_markets": payload.get("subscribed_markets"),
+        "missed_observations": payload.get("missed_observations"),
+        "missed_share": payload.get("missed_share"),
         "main_sample": False,
     }
 
@@ -1494,7 +1555,7 @@ def report_facts(research: Path, now: float | None = None, collectors: dict | No
         "ms300_census": _ms300_census(research),
         "ms300_census_origin": _ms300_census_origin(research),
         "disk_forecast": _disk_forecast(samples),
-        "forward_uptime_s": None if not status.get("started") else unix - float(status["started"]),
+        "forward_uptime_s": process_uptime_s("research.forward_recorder", unix),
         "forward_recoveries": _forward_recoveries(research),
         "ms300_pilot": _ms300_pilot(),
     }

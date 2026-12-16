@@ -340,3 +340,22 @@ def test_previous_ram_reads_the_latest_mark_from_a_generator(tmp_path):
         encoding="utf-8",
     )
     assert _previous_ram(tmp_path) == 12.1
+
+
+def test_collector_uptime_is_the_process_clock_not_the_research_epoch(tmp_path):
+    import os
+    from research.telegram_notes import process_uptime_s
+    proc = tmp_path / "proc"
+    proc.mkdir()
+    (proc / "stat").write_text("btime 1000\n", encoding="utf-8")
+    pid = proc / "42"
+    pid.mkdir()
+    (pid / "cmdline").write_bytes(b"python3\x00-m\x00research.forward_recorder\x00")
+    ticks = os.sysconf("SC_CLK_TCK")
+    # Field 22, starttime, sits 20 tokens after the command closing paren.
+    (pid / "stat").write_text(
+        "42 (python3) S " + " ".join(["0"] * 18) + f" {50 * ticks}\n",
+        encoding="utf-8",
+    )
+    assert process_uptime_s("research.forward_recorder", 1050, proc) == 0
+    assert process_uptime_s("research.forward_recorder", 1100, proc) == 50

@@ -432,6 +432,16 @@ def test_disk_forecast_and_a_running_service_is_not_started_again():
         {"t": 86400, "bytes": 10, "free": 100 * 86400},
     ])
     assert forecast["days_remaining"] == 100 * 86400 / 10
+    both = disk_forecast([
+        {"t": 0, "bytes": 0, "poly_bytes": 0, "free": 100 * 86400},
+        {"t": 86400, "bytes": 10, "poly_bytes": 90, "free": 100 * 86400},
+    ])
+    assert both["days_remaining"] == 100 * 86400 / 100
+    mixed = disk_forecast([
+        {"t": 0, "bytes": 0, "free": 100 * 86400},
+        {"t": 86400, "bytes": 10, "poly_bytes": 90, "free": 100 * 86400},
+    ])
+    assert mixed["days_remaining"] == 100 * 86400 / 10
     assert service_missing(['["python3","-m","research.paper_vah","run","--strategy","vah"]'],
                            ("research.paper_vah", '"vah"')) is False
     assert service_missing(['["python3","-m","research.paper_vah","run","--strategy","squeeze"]'],

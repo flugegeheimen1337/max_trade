@@ -49,12 +49,26 @@ def _trades(path: Path) -> list[dict]:
         return list(csv.DictReader(handle))
 
 
+def _sample_bytes(row: dict, *, include_poly: bool) -> int:
+    used = int(row["bytes"])
+    if include_poly:
+        used += int(row["poly_bytes"])
+    return used
+
+
 def disk_forecast(samples: list[dict]) -> dict | None:
+    """Free-space forecast from the measured growth of both labs.
+
+    Polymarket is included only when both ends of the window recorded it.
+    A window that gains the field halfway would otherwise treat the existing
+    tree as one interval of growth.
+    """
     if len(samples) < 2:
         return None
     first, last = samples[0], samples[-1]
     elapsed = last["t"] - first["t"]
-    growth = last["bytes"] - first["bytes"]
+    include_poly = "poly_bytes" in first and "poly_bytes" in last
+    growth = _sample_bytes(last, include_poly=include_poly) - _sample_bytes(first, include_poly=include_poly)
     if elapsed < 3600 or growth <= 0:
         return None
     per_day = growth / elapsed * 86400
