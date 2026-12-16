@@ -1,0 +1,132 @@
+{
+ "holdout_loaded": false,
+ "validation_scored": false,
+ "development": [
+  "2023-01-01",
+  "2025-05-06"
+ ],
+ "screen": [
+  "2023-01-01",
+  "2024-01-01"
+ ],
+ "confirm": [
+  "2024-01-01",
+  "2025-05-06"
+ ],
+ "fee_one_way": 0.00055,
+ "slippage_one_way": 0.0001,
+ "leverage": 1,
+ "family": 2,
+ "confirmed_profit": false,
+ "oi_names": 55,
+ "price_names": 159,
+ "studies": [
+  {
+   "name": "oi_momentum_7d",
+   "note": "weekly open-interest rank, not the closed price-and-OI divergence",
+   "screen": {
+    "days": 365,
+    "return": -0.08751713750799339,
+    "return_gross": -0.031692970841326704,
+    "fee": 0.04723583333333334,
+    "slippage": 0.008588333333333333,
+    "funding_in_gross": true,
+    "sharpe": -0.33585145399776806,
+    "sortino": -0.5291850083247757,
+    "t": -0.3358514539977681,
+    "max_drawdown": -0.26140279708278047,
+    "compounded": -0.1141768049027968,
+    "annualized": -0.1141768049027968,
+    "rebalances": 50,
+    "turnover": 85.88333333333333,
+    "breakeven_fee": -0.0003690235300756069,
+    "top_coin_share": 0.12066753585715963,
+    "top_coin": "MASK/USDT:USDT",
+    "stress_return": -0.1261646375079934
+   },
+   "confirm": {
+    "days": 491,
+    "return": 0.42458424716448473,
+    "return_gross": 0.5000832947835323,
+    "fee": 0.06388380952380951,
+    "slippage": 0.011615238095238095,
+    "funding_in_gross": true,
+    "sharpe": 1.3034463121009123,
+    "sortino": 2.2155771119657826,
+    "t": 1.5117760521873067,
+    "max_drawdown": -0.14231007652591432,
+    "compounded": 0.46999940607249546,
+    "annualized": 0.3316201951766704,
+    "rebalances": 71,
+    "turnover": 116.15238095238095,
+    "breakeven_fee": 0.004305407178769342,
+    "top_coin_share": 0.15401838367135023,
+    "top_coin": "SEI/USDT:USDT",
+    "stress_return": 0.3723156757359133
+   },
+   "decision": {
+    "candidate": false,
+    "stopped_on_screen": true,
+    "reason": "screen_sharpe_negative",
+    "confirmed_profit": false,
+    "family": 2,
+    "leverage": 1
+   }
+  },
+  {
+   "name": "eth_btc_residual_10d",
+   "note": "one pair, ten-day cap, exit inside 0.5 z; correlation with BTC must stay under 0.3",
+   "screen": {
+    "days": 365,
+    "return": 0.026589261648291715,
+    "return_gross": 0.04628308512493782,
+    "fee": 0.016664004480239015,
+    "slippage": 0.0030298189964070928,
+    "funding_in_gross": true,
+    "sharpe": 0.6776296737208024,
+    "sortino": 0.45236407193651057,
+    "t": 0.6776296737208024,
+    "max_drawdown": -0.02703880535822778,
+    "compounded": 0.026160453888389945,
+    "annualized": 0.026160453888389945,
+    "rebalances": 51,
+    "turnover": 30.29818996407093,
+    "breakeven_fee": 0.0015275858122159296,
+    "top_coin_share": 0.6260193252602636,
+    "top_coin": "ETH/USDT:USDT",
+    "stress_return": 0.012955076164459789
+   },
+   "confirm": {
+    "days": 491,
+    "return": 0.13411013272706676,
+    "return_gross": 0.15670903037057834,
+    "fee": 0.019122144159894404,
+    "slippage": 0.003476753483617165,
+    "funding_in_gross": true,
+    "sharpe": 0.9888603572762804,
+    "sortino": 0.6791683145650954,
+    "t": 1.146909844470777,
+    "max_drawdown": -0.0788107198049598,
+    "compounded": 0.13576709287587474,
+    "annualized": 0.09926143840273483,
+    "rebalances": 78,
+    "turnover": 34.76753483617165,
+    "breakeven_fee": 0.004507337983811855,
+    "top_coin_share": 1.0,
+    "top_coin": "ETH/USDT:USDT",
+    "stress_return": 0.11846474205078955,
+    "btc_corr": 0.1457700752187822
+   },
+   "decision": {
+    "candidate": false,
+    "stopped_on_screen": false,
+    "reason": "confirm_missed_bar",
+    "confirmed_profit": false,
+    "family": 2,
+    "leverage": 1
+   }
+  }
+ ],
+ "candidates": 0,
+ "rejected": 2
+}

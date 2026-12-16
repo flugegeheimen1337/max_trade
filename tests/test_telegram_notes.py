@@ -117,6 +117,8 @@ def test_daily_note_is_compact_and_splits_under_the_telegram_limit():
     assert "Оценка закрыта" in text
     assert "60 с, книга (MS01)" in text
     assert "Требует внимания" in text
+    assert "Поиск преимущества" in text
+    assert "Новых exploratory-книг в снимке нет." in text
     assert "процесс не найден" in text
     assert "не доказанная независимость" in text
     assert "эфф. выборка 19.11" in text

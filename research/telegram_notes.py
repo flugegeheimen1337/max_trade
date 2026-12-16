@@ -325,6 +325,39 @@ def control_line(name: str, book: dict | None) -> str:
     )
 
 
+def explore_lines(facts: dict) -> list[str]:
+    """First block of the daily note: exploratory books, not confirmed profit."""
+    payload = facts.get("explore") or {}
+    studies = payload.get("studies") or []
+    if not studies:
+        return [
+            "<b>Поиск преимущества</b>",
+            "Новых exploratory-книг в снимке нет.",
+            "Подтверждённой прибыльности после издержек по-прежнему нет.",
+        ]
+    lines = [
+        "<b>Поиск преимущества</b>",
+        f"Кандидатов {payload.get('candidates', 0)}. Отвергнуто {payload.get('rejected', 0)}. "
+        "Это не подтверждённая прибыль. Плечо 1.",
+    ]
+    for item in studies:
+        decision = item.get("decision") or {}
+        confirm = item.get("confirm") or {}
+        annual = confirm.get("annualized")
+        annual_text = "нет" if annual is None else f"{100 * float(annual):.1f}%"
+        sharpe = confirm.get("sharpe")
+        sharpe_text = "нет" if sharpe is None else f"{float(sharpe):.2f}"
+        drawdown = confirm.get("max_drawdown")
+        drawdown_text = "нет" if drawdown is None else f"{100 * float(drawdown):.1f}%"
+        lines.append(
+            f"{esc(item.get('name'))}: {esc(decision.get('reason') or 'нет решения')}. "
+            f"Подтверждающая половина, после комиссии, funding и 1 bp проскальзывания: "
+            f"годовых {annual_text}, Sharpe {sharpe_text}, просадка {drawdown_text}."
+        )
+    lines.append("Holdout и validation этим снимком не оценивались.")
+    return lines
+
+
 def hypothesis_lines(facts: dict) -> list[str]:
     items = facts.get("hypotheses")
     if not items:
@@ -850,6 +883,7 @@ def daily_sections(facts: dict) -> list[str]:
     confirmed_text = "нет данных" if confirmed is None else str(len(confirmed))
     sections = [
         "\n".join(header),
+        "\n".join(explore_lines(facts)),
         "\n".join(main),
         "\n".join(controls),
         "<b>Гипотезы Max Trade</b>\n" + "\n".join(hypothesis_lines(facts)),
@@ -919,14 +953,14 @@ def daily_messages(facts: dict) -> list[str]:
 def command_messages(command: str, facts: dict) -> list[str]:
     sections = daily_sections(facts)
     picked = {
-        "status": [sections[0], sections[6], sections[8]],
-        "pnl": [sections[1], sections[2]],
-        "trade": [sections[3]],
-        "poly": [sections[4], sections[5]],
-        "research": [sections[3], sections[4], sections[10], sections[11]],
-        "health": [sections[6], sections[7], sections[8], sections[9]],
+        "status": [sections[0], sections[7], sections[9]],
+        "pnl": [sections[2], sections[3]],
+        "trade": [sections[4]],
+        "poly": [sections[5], sections[6]],
+        "research": [sections[1], sections[4], sections[5], sections[11], sections[12]],
+        "health": [sections[7], sections[8], sections[9], sections[10]],
         "report": sections,
-        "errors": [sections[7]],
+        "errors": [sections[8]],
     }
     if command not in picked:
         names = " ".join(f"/{item}" for item in COMMANDS)
@@ -1446,6 +1480,28 @@ def _forward_recoveries(research: Path) -> int:
         return 0
 
 
+def _explore_snapshot(research: Path) -> dict:
+    payload = _load(research / ".." / ".." / "research" / "snapshots" / "explore-reset.json")
+    if not payload:
+        payload = _load(Path("/home/flugegeheimen/max_trade/research/snapshots/explore-reset.json")) or {}
+    if not payload:
+        return {}
+    studies = []
+    for item in payload.get("studies") or []:
+        if not isinstance(item, dict):
+            continue
+        studies.append({
+            "name": item.get("name"),
+            "decision": item.get("decision") or {},
+            "confirm": item.get("confirm") or {},
+        })
+    return {
+        "candidates": payload.get("candidates"),
+        "rejected": payload.get("rejected"),
+        "studies": studies,
+    }
+
+
 def _ms300_pilot() -> dict:
     payload = _load(POLY_ROOT / "data" / "ms300-v2-pilot" / "status.json") or {}
     if not payload:
@@ -1558,6 +1614,7 @@ def report_facts(research: Path, now: float | None = None, collectors: dict | No
         "forward_uptime_s": process_uptime_s("research.forward_recorder", unix),
         "forward_recoveries": _forward_recoveries(research),
         "ms300_pilot": _ms300_pilot(),
+        "explore": _explore_snapshot(research),
     }
 
 
