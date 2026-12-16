@@ -406,3 +406,70 @@ def test_census_decision_stays_on_the_first_row(tmp_path):
     text = "\n".join(stage_lines({"ms300_census_origin": {"t": origin}, "ms300_census": {"t": origin + 90000}}))
     assert "16 декабря 2026, 13:44" in text
     assert "17 декабря" not in text
+
+
+def test_watchdog_notifies_once_per_confirmed_fault_and_then_pauses(tmp_path, monkeypatch):
+    import json
+    from research.lab_keep import HANG_CONFIRM_SECONDS, HANG_GRACE_SECONDS, recover_forward, restart_plan
+    research = tmp_path / "user_data" / "research"
+    calls = []
+    monkeypatch.setattr("research.lab_keep.restart_forward_container", lambda: calls.append("restart") or True)
+
+    monkeypatch.setattr("research.lab_keep.running_commands", lambda: [])
+    state = {}
+    recover_forward(research, state, 0)
+    assert calls == []
+    assert restart_plan({}, True, 0)[0] == "start"
+
+    monkeypatch.setattr("research.lab_keep.running_commands", lambda: ["research.forward_recorder"])
+    clock = {"t": 10_000, "bid": 1, "ask": 2}
+    monkeypatch.setattr("research.lab_keep.last_sealed_quote", lambda path: dict(clock))
+    recover_forward(research, state, 10_005)
+    assert calls == []
+
+    clock.update(bid=None, ask=None)
+    recover_forward(research, state, 10_000)
+    assert calls == []
+    now = 10_000 + HANG_CONFIRM_SECONDS
+    clock["t"] = now
+    recover_forward(research, state, now)
+    assert calls == ["restart"]
+    assert "Начинаю восстановление" in (research / "forward" / "alerts.jsonl").read_text(encoding="utf-8")
+    assert state["forward_recoveries"] == 1
+
+    for _ in range(2):
+        now += HANG_GRACE_SECONDS
+        clock["t"] = now
+        recover_forward(research, state, now)
+    assert len(calls) == 3
+    assert "остановлено после 3 попыток" in (research / "forward" / "alerts.jsonl").read_text(encoding="utf-8")
+    stored = json.loads(json.dumps(state))
+    now += HANG_GRACE_SECONDS
+    clock["t"] = now
+    recover_forward(research, stored, now)
+    assert len(calls) == 3
+
+    clock.update(t=now, bid=9, ask=10)
+    recover_forward(research, stored, now)
+    alerts = (research / "forward" / "alerts.jsonl").read_text(encoding="utf-8")
+    assert "снова пишет свежую котировку" in alerts
+    assert stored["forward_recoveries"] == 3
+    assert stored["forward_hang"]["consecutive"] == 0
+
+    behind = {}
+    clock.update(t=now - 40, bid=9, ask=10)
+    recover_forward(research, behind, now)
+    assert len(calls) == 3
+
+    silent = {}
+    clock.update(t=now - 180, bid=None, ask=None)
+    recover_forward(research, silent, now)
+    assert len(calls) == 3
+    recover_forward(research, silent, now + HANG_CONFIRM_SECONDS)
+    assert len(calls) == 4
+    assert silent["forward_recoveries"] == 1
+
+    monkeypatch.setattr("research.lab_keep.last_sealed_quote", lambda path: None)
+    before = len(calls)
+    recover_forward(research, silent, now + HANG_CONFIRM_SECONDS + 5)
+    assert len(calls) == before

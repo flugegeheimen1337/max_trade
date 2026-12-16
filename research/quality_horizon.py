@@ -159,6 +159,27 @@ def _window_counts(cells: dict, start: int, now: int, end: int) -> tuple[int, in
     return calendar, recorded, fresh
 
 
+def _window_marks(cells: dict, start: int, now: int, end: int) -> dict:
+    """Seconds that contained a print. A quiet second is not a stream gap.
+
+    These counts are not added to the BTC freshness budget. The same outage
+    is already in the missing or unfresh seconds.
+    """
+    depth = trade = liq = 0
+    limit = min(int(now), end)
+    for cell_key, cell in cells.items():
+        try:
+            hour = int(cell_key) * 3600
+        except (TypeError, ValueError):
+            continue
+        if hour + 3600 <= start or hour >= limit:
+            continue
+        depth += int(cell.get("depth") or 0)
+        trade += int(cell.get("trade") or 0)
+        liq += int(cell.get("liq") or 0)
+    return {"depth": depth, "trade": trade, "liq": liq}
+
+
 def _window_gap(root: Path, start: int, now: int) -> dict | None:
     path = root / "forward" / "uncovered.json"
     if not path.exists():
@@ -211,6 +232,9 @@ def prospective_outlook(root: Path, now: int) -> dict:
     unfresh = max(0, calendar - fresh)
     allowed_unfresh = (1 - QUALITY_FRESH_SHARE) * span
     stale_seconds = max(0, recorded - fresh)
+    still_need = max(0.0, need - fresh)
+    required_remainder = None if remaining <= 0 else still_need / remaining
+    marks = _window_marks(hours.get("BTCUSDT") or {}, start, now, end)
     latencies = []
     latency_path = root / "forward" / "quality" / f"latency-{PROSPECTIVE_PERIOD}.jsonl"
     if latency_path.exists():
@@ -244,6 +268,8 @@ def prospective_outlook(root: Path, now: int) -> dict:
         "unfresh_seconds": unfresh,
         "allowed_unfresh": allowed_unfresh,
         "unfresh_budget": allowed_unfresh - unfresh,
+        "required_remainder": required_remainder,
+        "stream_marks": marks,
         "reachable": ceiling >= need,
         "ceiling_share": None if span == 0 else ceiling / span,
         "gateway_p50": _pick("gateway_p50"),
@@ -279,9 +305,11 @@ def render_prospective(root: Path, hours: int, now: int) -> str:
         f"- Свежих секунд BTC: {view['btc_fresh']}.",
         f"- Доля свежих BTC от календарных секунд: {share_text}.",
         f"- Пропущено секунд BTC: {view['missing_seconds']}. Причина: коллектор не закрыл их в пределах удержания котировки. Записанная секунда без свежести — в ней не было своего orderbook.1.",
-        f"- Несвежих секунд BTC: {view['unfresh_seconds']}, из них записано без свежести {view['stale_seconds']}. Бюджет несвежих до порога 95% на всё окно: осталось {view['unfresh_budget']:.0f} с из {view['allowed_unfresh']:.0f}.",
+        f"- Несвежих секунд BTC: {view['unfresh_seconds']}, из них нет строки {view['missing_seconds']}, записано без свежести {view['stale_seconds']}. Бюджет несвежих до порога 95% на всё окно: израсходовано {view['unfresh_seconds']:.0f} с, осталось {view['unfresh_budget']:.0f} с из {view['allowed_unfresh']:.0f}.",
+        f"- Разрывы потоков в этот бюджет не входят и с пропуском строки повторно не складываются.",
         f"- Задержка получения относительно биржевого времени, последняя минутная отметка, мс: p50 {view['gateway_p50']}, p95 {view['gateway_p95']}, p99 {view['gateway_p99']}. Отметок: {view['samples']}.",
         f"- Потолок доли BTC, если весь остаток окна будет свежим: {ceiling_text}.",
+        f"- Свежесть, которая ещё нужна на оставшемся периоде: {_remainder_text(view.get('required_remainder'))}.",
         f"- Порог 95% для BTC ещё достижим: {'да' if view['reachable'] else 'нет'}. Ориентир не переносится на остальные имена.",
         "",
         "Свежесть каждого инструмента считается тем же календарём, что и BTC. Доля ниже 95% здесь — диагностика, не новый порог.",
@@ -308,6 +336,41 @@ def render_prospective(root: Path, hours: int, now: int) -> str:
         "",
     ])
     return "\n".join(lines)
+
+
+def _remainder_text(share) -> str:
+    if share is None:
+        return "нет данных"
+    return f"{100 * float(share):.1f}%"
+
+
+def last_btc_row(path: Path) -> dict | None:
+    """Newest sealed BTC second. Read-only. A missing file stays missing."""
+    if not path.exists():
+        return None
+    try:
+        blob = path.read_bytes()[-400_000:]
+    except OSError:
+        return None
+    start = blob.rfind(b"\x1f\x8b")
+    if start < 0:
+        return None
+    import gzip
+    try:
+        text = gzip.decompress(blob[start:]).decode("utf-8")
+    except (OSError, EOFError, gzip.BadGzipFile, UnicodeDecodeError):
+        return None
+    chosen = None
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if row.get("s") == "BTCUSDT":
+            chosen = row
+    return chosen
 
 
 def write_prospective_if_due(root: Path, now: int) -> list[Path]:

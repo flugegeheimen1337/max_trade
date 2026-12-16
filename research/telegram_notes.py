@@ -352,10 +352,11 @@ def hypothesis_lines(facts: dict) -> list[str]:
         reachable = "да" if outlook.get("reachable") else "нет"
         missing = outlook.get("missing_seconds")
         missing_text = "нет данных" if missing is None else str(missing)
+        end = outlook.get("end")
+        end_text = "нет данных" if end is None else stamp(datetime.fromtimestamp(int(end), DUBAI))
         lines.append(
-            f"Новое окно с {stamp(datetime.fromtimestamp(int(outlook['start']), DUBAI))}: "
-            f"календарь {outlook.get('calendar', 'нет данных')} с · свежесть BTC {share_text} · "
-            f"пропуск BTC {missing_text} с · порог 95% достижим: {reachable}."
+            f"Окно {stamp(datetime.fromtimestamp(int(outlook['start']), DUBAI))} — {end_text}. "
+            f"Свежесть BTC {share_text}. Порог 95% достижим: {reachable}."
         )
         unfresh = outlook.get("unfresh_seconds")
         budget = outlook.get("unfresh_budget")
@@ -363,10 +364,25 @@ def hypothesis_lines(facts: dict) -> list[str]:
         stale = outlook.get("stale_seconds")
         if unfresh is not None and budget is not None and allowed is not None:
             lines.append(
-                f"Несвежих секунд BTC {unfresh}, из них записано без свежести "
-                f"{'нет данных' if stale is None else stale}. "
-                f"Бюджет несвежих до порога 95% на всё окно: осталось {budget:.0f} с из {allowed:.0f}."
+                f"Нет строки {missing_text} с. Записано без свежести "
+                f"{'нет данных' if stale is None else stale} с. "
+                f"Бюджет несвежих израсходован {unfresh:.0f} с, осталось {duration_hm(budget)} "
+                f"из {duration_hm(allowed)}."
             )
+        required = outlook.get("required_remainder")
+        ceiling = outlook.get("ceiling_share")
+        ceiling_text = "нет данных" if ceiling is None else f"{100 * float(ceiling):.1f}%"
+        required_text = "нет данных" if required is None else f"{100 * float(required):.1f}%"
+        last_fresh = outlook.get("last_fresh_unix")
+        last_text = "нет" if last_fresh is None else stamp(datetime.fromtimestamp(float(last_fresh), DUBAI))
+        lines.append(
+            f"Оставшемуся периоду нужна свежесть {required_text}. Потолок {ceiling_text}. "
+            f"Последняя валидная котировка BTC: {last_text}."
+        )
+        lines.append(
+            "Разрыв сбора и отметки глубины, сделок и ликвидаций в бюджет BTC не прибавляются: "
+            "пропуск строки и несвежая строка уже посчитаны один раз."
+        )
         lines.append(
             "Задержка получения относительно биржевого времени, последняя минутная отметка, мс: "
             f"p50 {outlook.get('gateway_p50')} · p95 {outlook.get('gateway_p95')} · "
@@ -633,7 +649,55 @@ def resource_lines(facts: dict) -> list[str]:
         f"данные Max Trade за сутки {size_text(trade)} (каталоги и архив)",
         f"данные Max Poly за сутки {size_text(poly)} (каталог data)",
         f"суммарный прирост {total}",
+        _disk_forecast_line(facts),
+        _collector_uptime_line(facts),
+        _pilot_line(facts),
     ]
+
+
+def duration_hm(seconds) -> str:
+    """Whole hours and minutes. A negative budget means the 95% gate is already closed."""
+    try:
+        value = int(round(float(seconds)))
+    except (TypeError, ValueError):
+        return "нет данных"
+    sign = "−" if value < 0 else ""
+    value = abs(value)
+    hours, rem = divmod(value, 3600)
+    return f"{sign}{hours} ч {rem // 60} мин"
+
+
+def _disk_forecast_line(facts: dict) -> str:
+    forecast = facts.get("disk_forecast") or {}
+    per_day = forecast.get("per_day_gb")
+    free = forecast.get("free_gb")
+    days = forecast.get("days_remaining")
+    if per_day is None or free is None or days is None:
+        return "прогноз диска: нет двух отметок за час или прирост не положительный"
+    return f"прогноз диска: {float(per_day):.2f} ГБ/сут, свободно {float(free):.0f} ГБ, хватит на {float(days):.0f} сут"
+
+
+def _collector_uptime_line(facts: dict) -> str:
+    uptime = facts.get("forward_uptime_s")
+    recoveries = facts.get("forward_recoveries")
+    up_text = "нет отметки старта" if uptime is None else duration_hm(uptime)
+    count = "нет данных" if recoveries is None else str(int(recoveries))
+    return f"коллектор Bybit работает {up_text}, автоматических восстановлений {count}"
+
+
+def _pilot_line(facts: dict) -> str:
+    pilot = facts.get("ms300_pilot") or {}
+    if not pilot:
+        return "пилот MS-300-v2: нет отдельного статуса"
+    kish = pilot.get("kish")
+    events = pilot.get("events_with_valid")
+    unique = pilot.get("unique_ends_available")
+    kish_text = "нет" if kish is None else f"{float(kish):.1f}"
+    return (
+        f"пилот MS-300-v2: доступно сроков {unique if unique is not None else 'нет данных'}, "
+        f"событий с валидным наблюдением {events if events is not None else 'нет данных'}, "
+        f"Kish {kish_text}. Это не основная выборка и не доходность."
+    )
 
 
 def stage_lines(facts: dict) -> list[str]:
@@ -1291,11 +1355,49 @@ def _ms60_bins() -> dict:
 
 
 def _quality_outlook(research: Path, now: int) -> dict:
-    from research.quality_horizon import prospective_outlook
+    from research.quality_horizon import last_btc_row, prospective_outlook
     try:
-        return prospective_outlook(research, now)
+        view = prospective_outlook(research, now)
     except (OSError, json.JSONDecodeError, ValueError, TypeError):
         return {}
+    day = datetime.fromtimestamp(now, ZoneInfo("UTC")).strftime("%Y-%m-%d")
+    try:
+        row = last_btc_row(research / "forward" / "state" / f"{day}.jsonl.gz")
+    except (OSError, ValueError, TypeError):
+        row = None
+    if isinstance(row, dict) and row.get("fresh") is True and row.get("t") is not None:
+        view["last_fresh_unix"] = int(row["t"])
+    else:
+        view["last_fresh_unix"] = None
+    return view
+
+
+def _disk_forecast(samples: list[dict]) -> dict:
+    from research.forward_report import disk_forecast
+    try:
+        return disk_forecast(list(samples)[-48:]) or {}
+    except (TypeError, ValueError, KeyError, ZeroDivisionError):
+        return {}
+
+
+def _forward_recoveries(research: Path) -> int:
+    payload = _load(research / "forward" / "restart_state.json") or {}
+    try:
+        return int(payload.get("forward_recoveries") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _ms300_pilot() -> dict:
+    payload = _load(POLY_ROOT / "data" / "ms300-v2-pilot" / "status.json") or {}
+    if not payload:
+        return {}
+    return {
+        "kish": payload.get("kish"),
+        "events_with_valid": payload.get("events_with_valid"),
+        "unique_ends_available": payload.get("unique_ends_available"),
+        "main_sample": False,
+    }
 
 
 def _ms300_census_origin(research: Path) -> dict:
@@ -1391,6 +1493,10 @@ def report_facts(research: Path, now: float | None = None, collectors: dict | No
         "ms60_bins": _ms60_bins(),
         "ms300_census": _ms300_census(research),
         "ms300_census_origin": _ms300_census_origin(research),
+        "disk_forecast": _disk_forecast(samples),
+        "forward_uptime_s": None if not status.get("started") else unix - float(status["started"]),
+        "forward_recoveries": _forward_recoveries(research),
+        "ms300_pilot": _ms300_pilot(),
     }
 
 

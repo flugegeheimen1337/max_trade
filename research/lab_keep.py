@@ -411,6 +411,7 @@ def recover_forward(research: Path, state: dict, now: int) -> None:
         return
     if action != "restart":
         return
+    state["forward_recoveries"] = int(state.get("forward_recoveries") or 0) + 1
     reason = {
         "no_quotes": "процесс есть и закрывает секунды, но bid и ask пустые",
         "not_writing": "процесс есть, но секунда давно не закрывается",
