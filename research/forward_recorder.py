@@ -107,6 +107,7 @@ class Recorder:
         self.signals = dict(self.outcomes)
         self.announced: set[str] = set()
         self.last_status = -1
+        self.last_status_at = 0.0
         self.quarantined = 0
         self._gap = False
         self._resumed = True
@@ -237,7 +238,7 @@ class Recorder:
                         _num(data.get("openInterest")), _num(data.get("fundingRate")),
                         _num(data.get("nextFundingTime")), int(received * 1000))
 
-    def flush(self, second: int) -> None:
+    def flush(self, second: int, *, persist: bool = True) -> None:
         sealed_ms = int(time.time() * 1000)
         rows = []
         new_signals = []
@@ -274,7 +275,8 @@ class Recorder:
                                       ("hypothesis", "symbol", "signal_second", "direction", "ref_second", "due_second")})
         for item in done_all:
             self._outcome(item, second)
-        self._persist()
+        if persist:
+            self._persist()
         if self.sync_io:
             self.drain()
 
@@ -800,9 +802,13 @@ async def _clock(recorder: Recorder) -> None:
             recorder.last_closed = expire_through
         while recorder.last_closed < flush_through:
             recorder.last_closed += 1
-            recorder.flush(recorder.last_closed)
-        if now % 60 == 0 and recorder.last_status != now // 60:
-            recorder.last_status = now // 60
+            # A catch-up of many seconds must not hold the sockets shut.
+            recorder.flush(recorder.last_closed, persist=False)
+            await asyncio.sleep(0)
+        if recorder.last_closed > expire_through or flush_through > expire_through:
+            recorder._persist()
+        if wall - recorder.last_status_at >= 60:
+            recorder.last_status_at = wall
             recorder.write_status()
 
 

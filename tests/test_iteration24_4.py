@@ -347,3 +347,62 @@ def test_new_window_keeps_btc_gate_and_lists_other_symbols(tmp_path):
     assert "QUSDT" in text
     assert "несопоставимы" in text or "не складываются" in text
     assert "Ориентир не переносится" in text
+    assert "Бюджет несвежих" in text
+    assert view["unfresh_seconds"] == 0
+    assert view["unfresh_budget"] > 0
+
+
+def test_liquidation_window_reads_the_tail_not_the_whole_day():
+    from collections import deque
+    from research.forward_rules import SymbolState
+    state = SymbolState("BTCUSDT", False)
+    state.liq_side_seconds = deque((second, 1.0, 2.0) for second in range(1, 20_001))
+    state.liq_seconds = deque((second, 3.0) for second in range(1, 20_001))
+    buy, sell = state._liq_sides(20_000, 300)
+    assert (buy, sell) == (300.0, 600.0)
+    assert state._liq_sum(20_000, 60) == 180.0
+
+
+def test_a_live_quote_is_not_restarted_and_three_hangs_pause():
+    from research.lab_keep import HANG_CONFIRM_SECONDS, HANG_GRACE_SECONDS, HANG_PAUSE_SECONDS, hang_plan, quote_condition
+    assert quote_condition({"t": 1000, "bid": 1, "ask": 2}, 1010) == "receiving"
+    assert quote_condition({"t": 1000, "bid": None, "ask": None}, 1030) == "no_quotes"
+    assert quote_condition({"t": 1000, "bid": 1, "ask": 2}, 1040) == "behind"
+    assert quote_condition({"t": 1000, "bid": 1, "ask": 2}, 1200) == "not_writing"
+    assert quote_condition(None, 1000) == "no_sample"
+    action, state, notice = hang_plan({}, "no_quotes", 0)
+    assert action == "wait" and notice is None
+    action, state, notice = hang_plan(state, "no_quotes", HANG_CONFIRM_SECONDS)
+    assert (action, notice) == ("restart", "start")
+    action, during, notice = hang_plan(state, "no_quotes", HANG_CONFIRM_SECONDS + HANG_GRACE_SECONDS - 1)
+    assert action == "skip"
+    restarted = HANG_CONFIRM_SECONDS
+    notices = ["start"]
+    for expected in ("start", "exhausted"):
+        restarted += HANG_GRACE_SECONDS
+        action, state, notice = hang_plan(state, "no_quotes", restarted)
+        assert (action, notice) == ("restart", expected)
+        notices.append(notice)
+    assert notices == ["start", "start", "exhausted"]
+    action, state, notice = hang_plan(state, "no_quotes", restarted + HANG_GRACE_SECONDS)
+    assert action == "skip"
+    assert state["pause_until"] == restarted + HANG_PAUSE_SECONDS
+    action, cleared, notice = hang_plan(state, "receiving", restarted + HANG_GRACE_SECONDS)
+    assert notice == "recovered"
+    assert cleared["consecutive"] == 0
+    assert cleared["pause_until"] == 0
+
+
+def test_census_decision_stays_on_the_first_row(tmp_path):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from research.catalog_census import census_origin
+    from research.telegram_notes import stage_lines
+    path = tmp_path / "forward" / "quality" / "ms300-catalog-census.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text('{"t": 100, "unique_ends": 1}\n{"t": 90000, "unique_ends": 2}\n', encoding="utf-8")
+    assert census_origin(tmp_path)["t"] == 100
+    origin = datetime(2026, 12, 15, 13, 44, tzinfo=ZoneInfo("Asia/Dubai")).timestamp()
+    text = "\n".join(stage_lines({"ms300_census_origin": {"t": origin}, "ms300_census": {"t": origin + 90000}}))
+    assert "16 декабря 2026, 13:44" in text
+    assert "17 декабря" not in text

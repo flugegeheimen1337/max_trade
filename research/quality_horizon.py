@@ -208,6 +208,9 @@ def prospective_outlook(root: Path, now: int) -> dict:
     remaining = max(0, end - int(now))
     ceiling = fresh + remaining
     need = QUALITY_FRESH_SHARE * span
+    unfresh = max(0, calendar - fresh)
+    allowed_unfresh = (1 - QUALITY_FRESH_SHARE) * span
+    stale_seconds = max(0, recorded - fresh)
     latencies = []
     latency_path = root / "forward" / "quality" / f"latency-{PROSPECTIVE_PERIOD}.jsonl"
     if latency_path.exists():
@@ -237,6 +240,10 @@ def prospective_outlook(root: Path, now: int) -> dict:
         "btc_fresh": fresh,
         "fresh_share": None if calendar == 0 else fresh / calendar,
         "missing_seconds": max(0, calendar - recorded),
+        "stale_seconds": stale_seconds,
+        "unfresh_seconds": unfresh,
+        "allowed_unfresh": allowed_unfresh,
+        "unfresh_budget": allowed_unfresh - unfresh,
         "reachable": ceiling >= need,
         "ceiling_share": None if span == 0 else ceiling / span,
         "gateway_p50": _pick("gateway_p50"),
@@ -272,6 +279,7 @@ def render_prospective(root: Path, hours: int, now: int) -> str:
         f"- Свежих секунд BTC: {view['btc_fresh']}.",
         f"- Доля свежих BTC от календарных секунд: {share_text}.",
         f"- Пропущено секунд BTC: {view['missing_seconds']}. Причина: коллектор не закрыл их в пределах удержания котировки. Записанная секунда без свежести — в ней не было своего orderbook.1.",
+        f"- Несвежих секунд BTC: {view['unfresh_seconds']}, из них записано без свежести {view['stale_seconds']}. Бюджет несвежих до порога 95% на всё окно: осталось {view['unfresh_budget']:.0f} с из {view['allowed_unfresh']:.0f}.",
         f"- Задержка получения относительно биржевого времени, последняя минутная отметка, мс: p50 {view['gateway_p50']}, p95 {view['gateway_p95']}, p99 {view['gateway_p99']}. Отметок: {view['samples']}.",
         f"- Потолок доли BTC, если весь остаток окна будет свежим: {ceiling_text}.",
         f"- Порог 95% для BTC ещё достижим: {'да' if view['reachable'] else 'нет'}. Ориентир не переносится на остальные имена.",

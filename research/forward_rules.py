@@ -432,7 +432,14 @@ class SymbolState:
             self.oi_points.append((second, oi))
 
     def _liq_sum(self, second: int, window: int) -> float:
-        total = sum(value for stamp, value in self.liq_seconds if second - window < stamp <= second)
+        # The deque keeps 25 hours. The sum only needs the recent window, from the tail.
+        total = 0.0
+        start = second - window
+        for stamp, value in reversed(self.liq_seconds):
+            if stamp <= start:
+                break
+            if stamp <= second:
+                total += value
         if not self.liq_seconds or self.liq_seconds[-1][0] != second:
             total += sum(value for _, value in self.liqs)
         return total
@@ -443,8 +450,10 @@ class SymbolState:
             buy = sum(value for side, value in self.liqs if side == "Buy")
             sell = sum(value for side, value in self.liqs if side == "Sell")
         start = second - window
-        for stamp, buy_value, sell_value in self.liq_side_seconds:
-            if start < stamp <= second:
+        for stamp, buy_value, sell_value in reversed(self.liq_side_seconds):
+            if stamp <= start:
+                break
+            if stamp <= second:
                 buy += buy_value
                 sell += sell_value
         return buy, sell
@@ -469,10 +478,10 @@ class SymbolState:
         if self.oi is None or self.oi <= 0:
             return None
         old = None
-        for stamp, value in self.oi_points:
-            if stamp <= second - 300:
+        target = second - 300
+        for stamp, value in reversed(self.oi_points):
+            if stamp <= target:
                 old = value
-            else:
                 break
         if old is None or old <= 0:
             return None

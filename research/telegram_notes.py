@@ -357,6 +357,16 @@ def hypothesis_lines(facts: dict) -> list[str]:
             f"календарь {outlook.get('calendar', 'нет данных')} с · свежесть BTC {share_text} · "
             f"пропуск BTC {missing_text} с · порог 95% достижим: {reachable}."
         )
+        unfresh = outlook.get("unfresh_seconds")
+        budget = outlook.get("unfresh_budget")
+        allowed = outlook.get("allowed_unfresh")
+        stale = outlook.get("stale_seconds")
+        if unfresh is not None and budget is not None and allowed is not None:
+            lines.append(
+                f"Несвежих секунд BTC {unfresh}, из них записано без свежести "
+                f"{'нет данных' if stale is None else stale}. "
+                f"Бюджет несвежих до порога 95% на всё окно: осталось {budget:.0f} с из {allowed:.0f}."
+            )
         lines.append(
             "Задержка получения относительно биржевого времени, последняя минутная отметка, мс: "
             f"p50 {outlook.get('gateway_p50')} · p95 {outlook.get('gateway_p95')} · "
@@ -644,9 +654,9 @@ def stage_lines(facts: dict) -> list[str]:
         lines.append(f"14 суток Polymarket: {stamp(datetime.fromtimestamp(float(first), DUBAI) + timedelta(days=14))}")
     else:
         lines.append("срок Polymarket: нет первого наблюдения")
-    census = facts.get("ms300_census") or {}
-    if census.get("t"):
-        due = datetime.fromtimestamp(float(census["t"]) + 86400, DUBAI)
+    origin = facts.get("ms300_census_origin") or {}
+    if origin.get("t"):
+        due = datetime.fromtimestamp(float(origin["t"]) + 86400, DUBAI)
         lines.append(f"суточная перепись MS-300-v2: {stamp(due)}. До неё протокол не запускается.")
     else:
         lines.append("суточная перепись MS-300-v2 ещё не начата. Протокол не запущен.")
@@ -1288,6 +1298,14 @@ def _quality_outlook(research: Path, now: int) -> dict:
         return {}
 
 
+def _ms300_census_origin(research: Path) -> dict:
+    from research.catalog_census import census_origin
+    try:
+        return census_origin(research)
+    except (OSError, json.JSONDecodeError, ValueError, TypeError):
+        return {}
+
+
 def _ms300_census(research: Path) -> dict:
     from research.catalog_census import latest_census
     try:
@@ -1372,6 +1390,7 @@ def report_facts(research: Path, now: float | None = None, collectors: dict | No
         "ram_previous_gb": _previous_ram(research),
         "ms60_bins": _ms60_bins(),
         "ms300_census": _ms300_census(research),
+        "ms300_census_origin": _ms300_census_origin(research),
     }
 
 
@@ -1416,6 +1435,9 @@ def _day_errors(research: Path, now: float) -> list[str]:
     for row in _rows(alert_path):
         moment = row.get("t")
         if moment is None or now - float(moment) > 86400:
+            continue
+        kind = str(row.get("kind") or "")
+        if kind.startswith("paper"):
             continue
         text = str(row.get("text") or "").split("\n", 1)[0][:180]
         lines.append(f"сторож: {text}")

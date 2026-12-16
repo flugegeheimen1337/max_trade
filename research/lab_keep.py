@@ -1,7 +1,9 @@
 """Keep the paper books and collectors running, and send the daily note.
 
 One process. It starts a service only when that service is absent, so a restart
-does not create a second copy. It does not score the eight hypotheses.
+does not create a second copy. A forward collector that is alive but has stopped
+receiving quotes is restarted in place, with a pause after repeated attempts.
+It does not score the eight hypotheses.
 """
 
 from __future__ import annotations
@@ -36,6 +38,11 @@ from research.telegram_notes import (
 
 DUBAI = ZoneInfo("Asia/Dubai")
 TELEGRAM_URL = "https://api.telegram.org/bot{token}/sendMessage"
+HANG_CONFIRM_SECONDS = 5 * 60
+HANG_GRACE_SECONDS = 5 * 60
+HANG_LIMIT = 3
+HANG_PAUSE_SECONDS = 30 * 60
+HUNG_CONDITIONS = {"no_quotes", "not_writing", "behind"}
 SERVICES = (
     ("paper-vah", ("research.paper_vah", '"vah"'), ("paper", "run", "--strategy", "vah", "--detach")),
     ("paper-squeeze", ("research.paper_vah", '"squeeze"'), ("paper", "run", "--strategy", "squeeze", "--detach")),
@@ -261,6 +268,170 @@ def restart_plan(state: dict, missing: bool, now: int, *,
     return "start", {"consecutive": consecutive, "pause_until": next_pause}, warn
 
 
+def quote_condition(row: dict | None, now: float) -> str:
+    """What the newest sealed second says about the forward collector.
+
+    receiving: a bid and ask were sealed in the last 15 seconds.
+    behind: a quote is present, but the sealed second is late.
+    no_quotes: seconds are still being sealed, without a bid and ask.
+    not_writing: the newest second is older than two minutes.
+    no_sample: the state file could not be read. That is not treated as a hang.
+    """
+    if not isinstance(row, dict) or row.get("t") is None:
+        return "no_sample"
+    try:
+        age = float(now) - float(row["t"])
+    except (TypeError, ValueError):
+        return "no_sample"
+    has_quote = row.get("bid") is not None and row.get("ask") is not None
+    if age > 120:
+        return "not_writing"
+    if not has_quote:
+        return "no_quotes"
+    if age > 15:
+        return "behind"
+    return "receiving"
+
+
+def hang_plan(state: dict, condition: str, now: int) -> tuple[str, dict, str | None]:
+    """Restart a live collector only after a confirmed hang, then back off.
+
+    A fresh quote clears the timer. A missing sample does not. Three restarts
+    are followed by 30 minutes without another one. The grace after a restart
+    covers the trade-id index load, so startup is not counted as a new hang.
+    """
+    since = state.get("since")
+    consecutive = int(state.get("consecutive") or 0)
+    pause_until = int(state.get("pause_until") or 0)
+    grace_until = int(state.get("grace_until") or 0)
+    recovering = bool(state.get("recovering"))
+    if condition == "receiving":
+        notice = "recovered" if recovering else None
+        cleared = {"since": None, "consecutive": 0, "pause_until": 0, "grace_until": 0, "recovering": False}
+        return "skip", cleared, notice
+    if condition not in HUNG_CONDITIONS:
+        return "skip", dict(state), None
+    if grace_until and now < grace_until:
+        return "skip", dict(state), None
+    if since is None:
+        since = now
+    held = {
+        "since": since,
+        "consecutive": consecutive,
+        "pause_until": pause_until,
+        "grace_until": grace_until,
+        "recovering": recovering,
+    }
+    if now - int(since) < HANG_CONFIRM_SECONDS:
+        return "wait", held, None
+    if pause_until and now < pause_until:
+        return "skip", held, None
+    consecutive += 1
+    notice = "start"
+    pause_out = 0
+    if consecutive >= HANG_LIMIT:
+        pause_out = now + HANG_PAUSE_SECONDS
+        consecutive = 0
+        notice = "exhausted"
+    updated = {
+        "since": now,
+        "consecutive": consecutive,
+        "pause_until": pause_out,
+        "grace_until": now + HANG_GRACE_SECONDS,
+        "recovering": True,
+    }
+    return "restart", updated, notice
+
+
+def last_sealed_quote(path: Path) -> dict | None:
+    """The BTC row of the newest gzip member. Missing files stay missing."""
+    if not path.exists():
+        return None
+    try:
+        blob = path.read_bytes()[-400_000:]
+    except OSError:
+        return None
+    start = blob.rfind(b"\x1f\x8b")
+    if start < 0:
+        return None
+    import gzip
+    try:
+        text = gzip.decompress(blob[start:]).decode("utf-8")
+    except (OSError, EOFError, gzip.BadGzipFile, UnicodeDecodeError):
+        return None
+    chosen = None
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if row.get("s") == "BTCUSDT":
+            chosen = row
+    return chosen
+
+
+def _forward_state_path(research: Path, now: float) -> Path:
+    day = datetime.fromtimestamp(now, ZoneInfo("UTC")).strftime("%Y-%m-%d")
+    return research / "forward" / "state" / f"{day}.jsonl.gz"
+
+
+def restart_forward_container() -> bool:
+    """Restart the one forward container. Other containers are not touched."""
+    try:
+        ids = subprocess.check_output(["docker", "ps", "-q"], text=True).split()
+    except (OSError, subprocess.CalledProcessError):
+        return False
+    for container_id in ids:
+        try:
+            raw = subprocess.check_output(["docker", "inspect", "-f", "{{json .Config.Cmd}}", container_id], text=True)
+        except (OSError, subprocess.CalledProcessError):
+            continue
+        if "research.forward_recorder" not in raw:
+            continue
+        return subprocess.call(["docker", "restart", container_id]) == 0
+    return False
+
+
+def recover_forward(research: Path, state: dict, now: int) -> None:
+    """Restart a forward process that is up but not sealing a live quote."""
+    try:
+        commands = running_commands()
+    except (OSError, subprocess.CalledProcessError):
+        return
+    if service_missing(commands, ("research.forward_recorder",)):
+        return
+    row = last_sealed_quote(_forward_state_path(research, now))
+    condition = quote_condition(row, now)
+    action, nxt, notice = hang_plan(state.get("forward_hang") or {}, condition, now)
+    state["forward_hang"] = nxt
+    if notice == "recovered":
+        record_alert(research, "forward_recover", "Коллектор Bybit снова пишет свежую котировку.")
+        return
+    if action != "restart":
+        return
+    reason = {
+        "no_quotes": "процесс есть и закрывает секунды, но bid и ask пустые",
+        "not_writing": "процесс есть, но секунда давно не закрывается",
+        "behind": "процесс обрабатывает устаревшую очередь",
+    }.get(condition, condition)
+    attempt = int(nxt.get("consecutive") or 0)
+    if notice == "exhausted":
+        text = (
+            f"Восстановление коллектора Bybit остановлено после {HANG_LIMIT} попыток. {reason}. "
+            "Следующая попытка не раньше чем через 30 минут."
+        )
+    else:
+        text = (
+            f"Коллектор Bybit завис. {reason}. "
+            f"Начинаю восстановление, попытка {attempt} из {HANG_LIMIT}."
+        )
+    record_alert(research, "forward_recover", text)
+    if not restart_forward_container():
+        record_alert(research, "forward_recover", "Коллектор Bybit не перезапустился: контейнер не найден.")
+
+
 def _restart_state(path: Path) -> dict:
     if not path.exists():
         return {}
@@ -291,6 +462,7 @@ def ensure_services(root: Path, now: int | None = None) -> list[str]:
         print(f"starting {name}", flush=True)
         subprocess.call([os.environ.get("PYTHON", "python3"), str(root / "scripts" / "futures.py"), *argv], cwd=root)
         started.append(name)
+    recover_forward(research, state, moment)
     state_path.parent.mkdir(parents=True, exist_ok=True)
     state_path.write_text(json.dumps(state) + "\n", encoding="utf-8")
     return started

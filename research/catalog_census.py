@@ -124,6 +124,23 @@ def write_census_if_due(research: Path, now: float, interval_s: int = 3600) -> d
     return row
 
 
+def census_origin(research: Path) -> dict:
+    """The first census row. Later hourly rows do not move the 24-hour decision."""
+    path = census_path(research)
+    if not path.exists():
+        return {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(row, dict) and row.get("t") is not None:
+            return row
+    return {}
+
+
 def latest_census(research: Path) -> dict:
     path = census_path(research)
     if not path.exists():

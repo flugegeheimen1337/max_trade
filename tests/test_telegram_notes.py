@@ -315,6 +315,20 @@ def test_a_down_collector_is_not_called_a_market_silence():
     assert all(item["kind"] != "progress" for item in later)
 
 
+def test_paper_trades_are_not_listed_as_technical_errors(tmp_path):
+    from research.telegram_notes import _day_errors
+    path = tmp_path / "forward" / "alerts.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        '{"t": 1797400000, "kind": "paper_squeeze", "text": "Compression Short BTC"}\n'
+        '{"t": 1797400001, "kind": "collector_down", "text": "нет свежих данных"}\n',
+        encoding="utf-8",
+    )
+    lines = _day_errors(tmp_path, 1797401000)
+    assert any("нет свежих" in line for line in lines)
+    assert all("Compression" not in line for line in lines)
+
+
 def test_previous_ram_reads_the_latest_mark_from_a_generator(tmp_path):
     from research.telegram_notes import _previous_ram
     path = tmp_path / "forward" / "monitor_samples.jsonl"
