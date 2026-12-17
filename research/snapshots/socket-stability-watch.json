@@ -1,0 +1,13 @@
+{
+  "kind": "socket_stability",
+  "started": 1797501233,
+  "hours": 48,
+  "ends": 1797674033,
+  "separate_from": "stability-watch.json",
+  "technical_watch_started": 1797499214,
+  "quality_window_start_unchanged": 1797325200,
+  "research_epoch_unchanged": 1796046182,
+  "iter10_pid": 2695419,
+  "code": "b18f565",
+  "note": "Starts when the silent-socket fix was loaded. It does not replace the earlier technical watch, a quality window, or a research clock."
+}

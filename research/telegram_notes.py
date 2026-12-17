@@ -987,6 +987,9 @@ def stage_lines(facts: dict) -> list[str]:
     watch = facts.get("stability_watch")
     if watch:
         lines.append(esc(watch))
+    socket_watch = facts.get("socket_watch")
+    if socket_watch:
+        lines.append(esc(socket_watch))
     return lines or ["этапы: нет данных"]
 
 
@@ -1687,6 +1690,20 @@ def _stability_watch() -> str | None:
     )
 
 
+def _socket_watch() -> str | None:
+    payload = _load(_snapshot_dir(Path("/home/flugegeheimen/max_trade/user_data/research")) / "socket-stability-watch.json")
+    if not payload or payload.get("started") is None:
+        return None
+    try:
+        moment = datetime.fromtimestamp(float(payload["started"]), DUBAI)
+    except (TypeError, ValueError, OSError):
+        return None
+    return (
+        f"наблюдение сокета Polymarket 48 ч с {stamp(moment)}. "
+        "Оно отдельно от технического наблюдения и не сдвигает окна качества."
+    )
+
+
 def _mem_available():
     path = Path("/proc/meminfo")
     try:
@@ -1966,6 +1983,7 @@ def report_facts(research: Path, now: float | None = None, collectors: dict | No
         "incidents": _incident_summary(research, unix),
         "quality_reachable": _quality_reachable(research, unix),
         "stability_watch": _stability_watch(),
+        "socket_watch": _socket_watch(),
     }
 
 
