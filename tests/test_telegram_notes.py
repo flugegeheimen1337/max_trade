@@ -116,7 +116,12 @@ def test_daily_note_is_compact_and_splits_under_the_telegram_limit():
     assert "число и срок нет" in text
     assert "Оценка закрыта" in text
     assert "60 с, книга (MS01)" in text
-    assert "Требует внимания" in text
+    assert "Сводка" in text
+    assert text.find("Сводка") < text.find("оценка закрытия")
+    assert "Критические неисправности" in text
+    assert "Ближайшее решение: 14 декабря 2026, 17:43 Asia/Dubai · 14 суток Max Trade." in text
+    assert "MS-60: снимок недоступен" not in text
+    assert "MS-60: эфф. выборка 19.11" in text
     assert "Поиск преимущества" in text
     assert "Новых exploratory-книг в снимке нет." in text
     assert "процесс не найден" in text

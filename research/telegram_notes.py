@@ -326,7 +326,7 @@ def control_line(name: str, book: dict | None) -> str:
 
 
 def explore_lines(facts: dict) -> list[str]:
-    """First block of the daily note: exploratory books, not confirmed profit."""
+    """Exploratory books already measured. A pass is not confirmed profit."""
     payload = facts.get("explore") or {}
     studies = payload.get("studies") or []
     if not studies:
@@ -335,10 +335,11 @@ def explore_lines(facts: dict) -> list[str]:
             "Новых exploratory-книг в снимке нет.",
             "Подтверждённой прибыльности после издержек по-прежнему нет.",
         ]
+    closed = " Этап свечей закрыт." if payload.get("stage_closed") else ""
     lines = [
         "<b>Поиск преимущества</b>",
         f"Кандидатов {payload.get('candidates', 0)}. Отвергнуто {payload.get('rejected', 0)}. "
-        "Это не подтверждённая прибыль. Плечо 1.",
+        f"Это не подтверждённая прибыль. Плечо 1.{closed}",
     ]
     for item in studies:
         decision = item.get("decision") or {}
@@ -355,6 +356,115 @@ def explore_lines(facts: dict) -> list[str]:
             f"годовых {annual_text}, Sharpe {sharpe_text}, просадка {drawdown_text}."
         )
     lines.append("Holdout и validation этим снимком не оценивались.")
+    return lines
+
+
+def _calendar_left(started, moment: datetime, days: int) -> str:
+    if started is None:
+        return "нет данных"
+    end = datetime.fromtimestamp(int(started), DUBAI) + timedelta(days=int(days))
+    left = (end - moment).total_seconds()
+    if left <= 0:
+        return "срок вышел"
+    return duration_hm(left)
+
+
+def nearest_decision(facts: dict) -> str:
+    """Earliest registered gate still ahead. Checkpoints of 1–48 hours are not decisions."""
+    moment = facts.get("now") or datetime.now(DUBAI)
+    found = []
+    started = facts.get("research_started")
+    if started:
+        origin = datetime.fromtimestamp(int(started), DUBAI)
+        found.append((origin + timedelta(days=14), "14 суток Max Trade"))
+        found.append((origin + timedelta(days=90), "90 суток ликвидаций"))
+    first = facts.get("poly_first_unix")
+    if first:
+        found.append((datetime.fromtimestamp(float(first), DUBAI) + timedelta(days=14), "14 суток Polymarket MS-60"))
+    end = (facts.get("quality_outlook") or {}).get("end")
+    if end:
+        found.append((datetime.fromtimestamp(int(end), DUBAI), "конец окна качества"))
+    for row in facts.get("quality_windows") or []:
+        name = str(row.get("name") or "")
+        if row.get("due_reached") or not name.endswith("14d") or not row.get("due"):
+            continue
+        try:
+            found.append((datetime.fromisoformat(str(row["due"])), f"окно {name}"))
+        except ValueError:
+            continue
+    origin = facts.get("ms300_census_origin") or {}
+    if origin.get("t"):
+        found.append((datetime.fromtimestamp(float(origin["t"]) + 86400, DUBAI), "суточная перепись MS-300-v2"))
+    future = [(when, label) for when, label in found if when > moment]
+    if not future:
+        return "нет данных" if not found else "зарегистрированные сроки уже прошли, оценка не открывается"
+    when, label = min(future, key=lambda item: item[0])
+    return f"{stamp(when)} · {label}. Оценка до этой даты не открывается."
+
+
+def digest_lines(facts: dict) -> list[str]:
+    """Lead of the daily note. Figures already in the snapshot; nothing is scored here."""
+    confirmed = facts.get("confirmed_profitable")
+    confirmed_text = "нет данных" if confirmed is None else str(len(confirmed))
+    explore = facts.get("explore") or {}
+    if "candidates" not in explore:
+        candidate_text = "нет данных"
+        rejected_text = "нет данных"
+    else:
+        candidate_text = str(explore.get("candidates"))
+        rejected_text = str(explore.get("rejected"))
+    lines = [
+        "<b>Сводка</b>",
+        f"Подтверждённых прибыльных стратегий: {esc(confirmed_text)}. Незавершённые исследования не оценивались.",
+        f"Кандидатов: {esc(candidate_text)}. Отвергнуто: {esc(rejected_text)}.",
+    ]
+    paper = facts.get("paper")
+    if not paper:
+        lines.append("Бумажный PnL: снимок недоступен")
+    else:
+        for name, title in MAIN.items():
+            book = paper.get(name) or {}
+            day = (facts.get("day_pnl") or {}).get(name)
+            day_text = "нет данных" if not day else f"{money(day[0])} ({day[1]})"
+            lines.append(
+                f"{esc(title)}: реал. {money(book.get('realized_pnl'))} · "
+                f"нереализ. {money(book.get('unrealized_pnl'))} · "
+                f"закрытия за 24 ч {day_text}"
+            )
+    lines.append("Прогресс. Число вёдер — порог накопления, не доказанная независимость.")
+    items = facts.get("hypotheses")
+    moment = facts.get("now") or datetime.now(DUBAI)
+    if not items:
+        lines.append("гипотезы Max Trade: снимок недоступен")
+    else:
+        for name in HORIZONS:
+            item = items.get(name) or {}
+            buckets = item.get("buckets")
+            need = item.get("need", READY_EVENTS)
+            days = item.get("ready_days", ready_days(name))
+            lines.append(
+                f"{esc(HYPOTHESIS_NAMES.get(name, name))}: вёдра "
+                f"{'нет данных' if buckets is None else buckets}/{need} · "
+                f"календарь {_calendar_left(facts.get('research_started'), moment, days)} · "
+                f"число и срок {flag(item.get('ready'))}"
+            )
+    protocols = {row.get("protocol_version"): row for row in ((facts.get("polymarket") or {}).get("protocols") or [])}
+    ms60 = protocols.get("ms-60")
+    if not ms60:
+        lines.append("MS-60: снимок недоступен")
+    else:
+        effective = ms60.get("effective_sample_size")
+        elapsed = ms60.get("calendar_days")
+        effective_text = "нет данных" if effective is None else f"{float(effective):.2f}"
+        elapsed_text = "нет данных" if elapsed is None else f"{float(elapsed):.1f}/14 сут"
+        left_text = "нет данных" if elapsed is None else duration_hm(max(0.0, 14 - float(elapsed)) * 86400)
+        lines.append(
+            f"MS-60: эфф. выборка {effective_text} · календарь {elapsed_text} · осталось {left_text}. "
+            "Оценка не открыта."
+        )
+    lines.append(f"Ближайшее решение: {nearest_decision(facts)}")
+    lines.append("<b>Критические неисправности</b>")
+    lines.extend(attention_lines(facts))
     return lines
 
 
@@ -861,8 +971,7 @@ def daily_sections(facts: dict) -> list[str]:
     ]
     if facts.get("paper") is None:
         header.append("бумажные счета: снимок недоступен")
-    header.append("<b>Требует внимания</b>")
-    header.extend(attention_lines(facts))
+    header.extend(digest_lines(facts))
     main = []
     for name in MAIN:
         book = None if paper is None else paper.get(name)
@@ -1480,25 +1589,37 @@ def _forward_recoveries(research: Path) -> int:
         return 0
 
 
+def _snapshot_dir(research: Path) -> Path:
+    relative = (research / ".." / ".." / "research" / "snapshots").resolve()
+    if (relative / "explore-reset.json").exists():
+        return relative
+    return Path("/home/flugegeheimen/max_trade/research/snapshots")
+
+
 def _explore_snapshot(research: Path) -> dict:
-    payload = _load(research / ".." / ".." / "research" / "snapshots" / "explore-reset.json")
-    if not payload:
-        payload = _load(Path("/home/flugegeheimen/max_trade/research/snapshots/explore-reset.json")) or {}
-    if not payload:
+    folder = _snapshot_dir(research)
+    loaded = []
+    for name in ("explore-reset.json", "explore-mechanisms.json"):
+        payload = _load(folder / name)
+        if payload:
+            loaded.append(payload)
+    if not loaded:
         return {}
     studies = []
-    for item in payload.get("studies") or []:
-        if not isinstance(item, dict):
-            continue
-        studies.append({
-            "name": item.get("name"),
-            "decision": item.get("decision") or {},
-            "confirm": item.get("confirm") or {},
-        })
+    for payload in loaded:
+        for item in payload.get("studies") or []:
+            if not isinstance(item, dict):
+                continue
+            studies.append({
+                "name": item.get("name"),
+                "decision": item.get("decision") or {},
+                "confirm": item.get("confirm") or {},
+            })
     return {
-        "candidates": payload.get("candidates"),
-        "rejected": payload.get("rejected"),
+        "candidates": sum(int(payload.get("candidates") or 0) for payload in loaded),
+        "rejected": sum(int(payload.get("rejected") or 0) for payload in loaded),
         "studies": studies,
+        "stage_closed": len(loaded) == 2,
     }
 
 
