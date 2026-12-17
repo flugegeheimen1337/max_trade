@@ -202,6 +202,29 @@ def _rows(path: Path):
                 continue
 
 
+def _tail_rows(path: Path, max_bytes: int = 262144):
+    """Recent lines only. A growing journal is not read from the first byte."""
+    if not path.exists():
+        return
+    try:
+        size = path.stat().st_size
+        with path.open("rb") as handle:
+            handle.seek(max(0, size - max_bytes))
+            blob = handle.read().decode("utf-8", "replace")
+    except OSError:
+        return
+    lines = blob.splitlines()
+    if size > max_bytes and lines:
+        lines = lines[1:]
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            yield json.loads(line)
+        except json.JSONDecodeError:
+            continue
+
+
 def growth_bytes(samples: list[dict], now: float, key: str, span: int = 86400):
     usable = [row for row in samples if row.get(key) is not None and row.get("t") is not None]
     if len(usable) < 2:
@@ -764,6 +787,8 @@ def attention_lines(facts: dict) -> list[str]:
         lines.append(f"RAM доступно {float(ram):.2f} ГБ")
     if facts.get("snapshot_stale"):
         lines.append("локальный снимок лаборатории устарел")
+    if facts.get("quality_reachable") is False:
+        lines.append("порог качества 95% недостижим")
     if not lines:
         return ["текущих неисправностей по этим проверкам нет"]
     return lines
@@ -796,6 +821,40 @@ def resource_lines(facts: dict) -> list[str]:
         _disk_forecast_line(facts),
         _collector_uptime_line(facts),
         _pilot_line(facts),
+        *_presence_lines(facts),
+        *_incident_lines(facts),
+    ]
+
+
+def _presence_lines(facts: dict) -> list[str]:
+    summary = facts.get("presence") or {}
+    rows = summary.get("collectors") or []
+    if not rows:
+        return ["доступность коллекторов: наблюдение ещё не накоплено"]
+    lines = []
+    for row in rows:
+        share = row.get("availability")
+        share_text = "нет данных" if share is None else f"{100 * float(share):.1f}%"
+        lines.append(
+            f"{esc(COLLECTORS.get(row.get('name'), row.get('name')))}: доступность {share_text}, "
+            f"простой {duration_hm(row.get('downtime_s'))}"
+        )
+    lines.append(f"суммарный простой {duration_hm(summary.get('downtime_s'))}")
+    return lines
+
+
+def _incident_lines(facts: dict) -> list[str]:
+    summary = facts.get("incidents") or {}
+    if not summary:
+        return ["инциденты: журнал ещё не ведётся"]
+    notes = summary.get("watch_notes") or []
+    note_text = "нет" if not notes else "; ".join(str(item) for item in notes[:4])
+    return [
+        f"инциденты за сутки: {summary.get('opened', 0)}, "
+        f"автовосстановлений {summary.get('recoveries', 0)}, "
+        f"требуют вмешательства {summary.get('intervention', 0)}, "
+        f"коротких восстановленных разрывов {summary.get('short_reconnects', 0)}",
+        f"в суточную записку, без отдельного уведомления: {esc(note_text)}",
     ]
 
 
@@ -925,6 +984,9 @@ def stage_lines(facts: dict) -> list[str]:
         lines.append(f"суточная перепись MS-300-v2: {stamp(due)}. До неё протокол не запускается.")
     else:
         lines.append("суточная перепись MS-300-v2 ещё не начата. Протокол не запущен.")
+    watch = facts.get("stability_watch")
+    if watch:
+        lines.append(esc(watch))
     return lines or ["этапы: нет данных"]
 
 
@@ -1142,75 +1204,134 @@ def plan_alerts(state: dict, obs: dict) -> list[dict]:
                 "Доходность не считалась."
             ),
         })
-    collectors = obs.get("collectors")
-    if collectors is not None:
-        down = set()
-        reasons = {}
-        for name, row in collectors.items():
-            age = row.get("age_s")
-            if row.get("up") is False:
-                down.add(name)
-                reasons[name] = "процесс не найден"
-            elif age is not None and age > SILENCE_SECONDS:
-                down.add(name)
-                reasons[name] = f"нет свежих данных {age_text(age)}"
-        previous = set(state.get("collectors_down") or [])
-        for name in sorted(down - previous):
-            alerts.append({
-                "kind": "collector_down",
-                "html": True,
-                "text": f"🔴 <b>{esc(COLLECTORS.get(name, name))}</b>\n{esc(reasons[name])}",
-            })
-        for name in sorted(previous - down):
-            alerts.append({
-                "kind": "collector_up",
-                "html": True,
-                "text": f"🟢 <b>{esc(COLLECTORS.get(name, name))}</b>\nданные снова идут",
-            })
-        state["collectors_down"] = sorted(down)
-    groups: dict[str, list] = {}
-    window_start = now - REPEAT_WINDOW
-    for row in obs.get("connection_closes") or []:
-        moment = row.get("t")
-        if moment is None or float(moment) < window_start:
-            continue
-        groups.setdefault(str(row.get("code") or "без кода"), []).append(row)
-    for code, rows in groups.items():
-        if len(rows) < REPEAT_COUNT:
-            continue
-        if not _remember(state, f"conn:{code}", now, REPEAT_COOLDOWN):
-            continue
-        restored = sum(1 for row in rows if row.get("recovered"))
-        alerts.append({
-            "kind": "connection_repeat",
-            "html": True,
-            "text": (
-                f"🟡 Повторы соединения: код {esc(code)}, {len(rows)} за час. "
-                f"С восстановлением книги: {restored}. "
-                "Короткие единичные разрывы не присылаются."
-            ),
-        })
-    ram = obs.get("ram_gb")
-    day = obs.get("day")
-    if ram is not None and float(ram) < 1 and state.get("ram_noted") != day:
-        state["ram_noted"] = day
-        alerts.append({
-            "kind": "ram",
-            "html": False,
-            "text": f"Доступная память меньше 1 ГБ: {float(ram):.2f} ГБ.",
-        })
-    disk = obs.get("disk_free_gb")
-    if disk is not None and float(disk) < 50 and state.get("disk_event") != day:
-        state["disk_event"] = day
-        alerts.append({
-            "kind": "disk_free",
-            "html": False,
-            "text": f"Свободный диск меньше 50 ГБ: {float(disk):.2f} ГБ.",
-        })
-    stalled = _progress_alert(state, obs)
-    if stalled is not None:
-        alerts.append(stalled)
+    alerts.extend(_collector_incidents(state, obs.get("collectors"), now))
+    alerts.extend(_resource_incidents(state, obs, now))
+    _note_short_reconnects(state, obs.get("connection_closes") or [], now)
+    _progress_notes(state, obs)
+    if obs.get("quality_reachable") is False:
+        opened = _open_incident(
+            state, "quality", now,
+            "🔴 Порог качества 95% больше недостижим. Окно и сроки исследований не сдвинуты.",
+        )
+        if opened:
+            alerts.append(opened)
+    elif obs.get("quality_reachable") is True:
+        closed = _resolve_incident(state, "quality", now, "🟢 Порог качества 95% снова достижим.")
+        if closed:
+            alerts.append(closed)
     return alerts
+
+
+def _open_incident(state: dict, key: str, now: float, text: str, *, phase: str = "detected") -> dict | None:
+    incidents = state.setdefault("incidents", {})
+    current = incidents.get(key)
+    if isinstance(current, dict) and current.get("phase") in ("detected", "recovering", "intervention"):
+        if phase == "intervention" and current.get("phase") != "intervention":
+            current["phase"] = "intervention"
+            current["worsened"] = now
+            return {
+                "kind": "incident",
+                "html": True,
+                "text": text,
+                "incident": key,
+                "phase": "intervention",
+            }
+        return None
+    incidents[key] = {"phase": phase, "opened": now}
+    return {"kind": "incident", "html": True, "text": text, "incident": key, "phase": phase}
+
+
+def _resolve_incident(state: dict, key: str, now: float, text: str) -> dict | None:
+    current = state.setdefault("incidents", {}).get(key)
+    if not isinstance(current, dict) or current.get("phase") == "resolved":
+        return None
+    current["phase"] = "resolved"
+    current["resolved"] = now
+    return {"kind": "incident", "html": True, "text": text, "incident": key, "phase": "resolved"}
+
+
+def _collector_incidents(state: dict, collectors, now: float) -> list[dict]:
+    if not isinstance(collectors, dict):
+        return []
+    alerts = []
+    for name, row in collectors.items():
+        if not isinstance(row, dict):
+            continue
+        title = COLLECTORS.get(name, name)
+        key = f"collector:{name}"
+        age = row.get("age_s")
+        missing = row.get("up") is False
+        stale = age is not None and float(age) > SILENCE_SECONDS
+        if missing:
+            opened = _open_incident(
+                state, key, now,
+                f"🔴 <b>{esc(title)}</b>\nпроцесс не найден. Требуется вмешательство.",
+                phase="intervention",
+            )
+            if opened:
+                alerts.append(opened)
+            continue
+        if stale:
+            opened = _open_incident(
+                state, key, now,
+                f"🔴 <b>{esc(title)}</b>\nнет свежих данных {age_text(age)}. Это потеря данных.",
+            )
+            if opened:
+                alerts.append(opened)
+            continue
+        closed = _resolve_incident(state, key, now, f"🟢 <b>{esc(title)}</b>\nданные снова идут")
+        if closed:
+            alerts.append(closed)
+    return alerts
+
+
+def _resource_incidents(state: dict, obs: dict, now: float) -> list[dict]:
+    alerts = []
+    ram = obs.get("ram_gb")
+    if ram is not None and float(ram) < 1:
+        opened = _open_incident(state, "ram", now, f"🔴 Доступная память меньше 1 ГБ: {float(ram):.2f} ГБ.")
+        if opened:
+            alerts.append(opened)
+    elif ram is not None:
+        closed = _resolve_incident(state, "ram", now, f"🟢 Память снова доступна: {float(ram):.2f} ГБ.")
+        if closed:
+            alerts.append(closed)
+    disk = obs.get("disk_free_gb")
+    if disk is not None and float(disk) < 50:
+        opened = _open_incident(state, "disk", now, f"🔴 Свободный диск меньше 50 ГБ: {float(disk):.2f} ГБ.")
+        if opened:
+            alerts.append(opened)
+    elif disk is not None:
+        closed = _resolve_incident(state, "disk", now, f"🟢 Свободный диск снова выше 50 ГБ: {float(disk):.2f} ГБ.")
+        if closed:
+            alerts.append(closed)
+    return alerts
+
+
+def _note_short_reconnects(state: dict, rows: list, now: float) -> None:
+    """Recovered socket closes stay in the daily note. They are not a new incident."""
+    seen = state.setdefault("reconnect_seen", [])
+    known = set(seen)
+    for row in rows:
+        if not row.get("recovered"):
+            continue
+        moment = row.get("t")
+        if moment is None:
+            continue
+        key = f"{row.get('code')}:{moment}"
+        if key in known:
+            continue
+        known.add(key)
+        seen.append(key)
+    state["reconnect_seen"] = [item for item in seen if _reconnect_recent(item, now)]
+
+
+def _reconnect_recent(key: str, now: float) -> bool:
+    moment = key.rsplit(":", 1)[-1]
+    try:
+        return now - float(moment) <= 86400
+    except ValueError:
+        return False
 
 
 def _collector_live(obs: dict, name: str) -> bool:
@@ -1224,16 +1345,17 @@ def _collector_live(obs: dict, name: str) -> bool:
     return age is None or float(age) <= SILENCE_SECONDS
 
 
-def _progress_alert(state: dict, obs: dict) -> dict | None:
-    """One aggregated note. A repeated set is held for six hours.
+def _progress_notes(state: dict, obs: dict) -> None:
+    """Known limits stay in the daily note. They are not separate alerts.
 
-    A collector that is down is already reported separately. Silence shorter
-    than fifteen minutes is the natural end of a five-minute slot. A flat
-    effective size while the same events keep arriving is the sample ceiling.
+    A collector that is down is already an incident. Silence shorter than
+    fifteen minutes is the natural end of a five-minute slot. A flat effective
+    size while the same events keep arriving is the sample ceiling.
     """
     progress = obs.get("progress")
     if not isinstance(progress, dict):
-        return None
+        state["watch_notes"] = []
+        return
     now = float(obs.get("now") or 0)
     track = state.setdefault("progress_track", {})
     lines: list[tuple[str, str]] = []
@@ -1333,13 +1455,7 @@ def _progress_alert(state: dict, obs: dict) -> dict | None:
             "quiet:" + ",".join(frozen),
             f"{titles}: новых вёдер нет, коллектор свежий. Это отсутствие рыночного сигнала, не неисправность.",
         ))
-    if not lines:
-        return None
-    signature = "progress:" + "|".join(sorted(kind for kind, _text in lines))
-    if not _remember(state, signature, now, REPEAT_COOLDOWN):
-        return None
-    body = "\n".join(f"• {text}" for _kind, text in lines)
-    return {"kind": "progress", "html": False, "text": "Нет прогресса\n" + body}
+    state["watch_notes"] = [text for _kind, text in lines]
 
 
 def _csv_rows(path: Path) -> list[dict]:
@@ -1376,7 +1492,7 @@ def runtime_observation(research: Path, now: float, collectors: dict | None) -> 
         stopped[name] = state.get("stopped")
     closes = []
     gap_path = POLY_ROOT / "data" / "iter10" / "gaps.jsonl"
-    for row in _rows(gap_path):
+    for row in _tail_rows(gap_path):
         if row.get("class") != "connection_lost" or row.get("duration_s") is None:
             continue
         start = row.get("start_unix")
@@ -1411,6 +1527,7 @@ def runtime_observation(research: Path, now: float, collectors: dict | None) -> 
         "disk_free_gb": usage,
         "trade_age_s": _age(now, status.get("asof")),
         "progress": _progress_snapshot(research, readiness),
+        "quality_reachable": _quality_reachable(research, now),
     }
 
 
@@ -1459,6 +1576,115 @@ def _progress_snapshot(research: Path, readiness: dict) -> dict:
         "trade_buckets": buckets,
         "trade_ready": ready,
     }
+
+
+def _quality_reachable(research: Path, now: float):
+    try:
+        from research.quality_horizon import prospective_outlook
+        view = prospective_outlook(research, int(now))
+    except (OSError, json.JSONDecodeError, ValueError, TypeError):
+        return None
+    if not isinstance(view, dict) or "reachable" not in view:
+        return None
+    return bool(view["reachable"])
+
+
+def record_presence(research: Path, now: float, collectors: dict | None) -> None:
+    """One row per collector. The file keeps a day, not the whole history."""
+    if not isinstance(collectors, dict):
+        return
+    path = research / "forward" / "presence.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        for name, row in collectors.items():
+            if not isinstance(row, dict):
+                continue
+            handle.write(json.dumps({
+                "t": now,
+                "name": name,
+                "up": row.get("up"),
+                "age_s": row.get("age_s"),
+            }) + "\n")
+    try:
+        if path.stat().st_size > 2_000_000:
+            kept = [
+                row for row in _tail_rows(path, 2_000_000)
+                if row.get("t") is not None and now - float(row["t"]) <= 86400
+            ]
+            path.write_text("".join(json.dumps(row) + "\n" for row in kept), encoding="utf-8")
+    except (OSError, TypeError, ValueError):
+        return
+
+
+def _presence_summary(research: Path, now: float) -> dict:
+    path = research / "forward" / "presence.jsonl"
+    grouped: dict[str, list] = {}
+    for row in _tail_rows(path, 2_000_000):
+        moment = row.get("t")
+        name = row.get("name")
+        if moment is None or not name or now - float(moment) > 86400:
+            continue
+        grouped.setdefault(str(name), []).append(row)
+    collectors = []
+    downtime = 0.0
+    for name, rows in grouped.items():
+        rows.sort(key=lambda item: float(item["t"]))
+        down = 0.0
+        fresh = 0
+        for index, row in enumerate(rows):
+            age = row.get("age_s")
+            ok = row.get("up") is not False and (age is None or float(age) <= SILENCE_SECONDS)
+            if ok:
+                fresh += 1
+            if index + 1 >= len(rows):
+                continue
+            span = min(180.0, max(0.0, float(rows[index + 1]["t"]) - float(row["t"])))
+            if not ok:
+                down += span
+        downtime += down
+        collectors.append({
+            "name": name,
+            "availability": None if not rows else fresh / len(rows),
+            "downtime_s": down,
+        })
+    collectors.sort(key=lambda item: str(item["name"]))
+    return {"collectors": collectors, "downtime_s": downtime}
+
+
+def _incident_summary(research: Path, now: float) -> dict:
+    payload = _load(research / "forward" / "notify.json") or {}
+    incidents = payload.get("incidents") or {}
+    opened = 0
+    intervention = 0
+    for item in incidents.values():
+        if not isinstance(item, dict):
+            continue
+        moment = item.get("opened")
+        if moment is not None and now - float(moment) <= 86400:
+            opened += 1
+        if item.get("phase") == "intervention":
+            intervention += 1
+    return {
+        "opened": opened,
+        "recoveries": _forward_recoveries(research),
+        "intervention": intervention,
+        "short_reconnects": len(payload.get("reconnect_seen") or []),
+        "watch_notes": list(payload.get("watch_notes") or []),
+    }
+
+
+def _stability_watch() -> str | None:
+    payload = _load(_snapshot_dir(Path("/home/flugegeheimen/max_trade/user_data/research")) / "stability-watch.json")
+    if not payload or payload.get("started") is None:
+        return None
+    try:
+        moment = datetime.fromtimestamp(float(payload["started"]), DUBAI)
+    except (TypeError, ValueError, OSError):
+        return None
+    return (
+        f"техническое наблюдение 48 ч с {stamp(moment)}. "
+        "Это не окно качества и не сдвигает сроки исследований."
+    )
 
 
 def _mem_available():
@@ -1736,6 +1962,10 @@ def report_facts(research: Path, now: float | None = None, collectors: dict | No
         "forward_recoveries": _forward_recoveries(research),
         "ms300_pilot": _ms300_pilot(),
         "explore": _explore_snapshot(research),
+        "presence": _presence_summary(research, unix),
+        "incidents": _incident_summary(research, unix),
+        "quality_reachable": _quality_reachable(research, unix),
+        "stability_watch": _stability_watch(),
     }
 
 

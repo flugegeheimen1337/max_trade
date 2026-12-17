@@ -31,6 +31,7 @@ from research.telegram_notes import (
     daily_messages,
     plan_alerts,
     record_monitor,
+    record_presence,
     reply_for,
     report_facts,
     runtime_observation,
@@ -160,14 +161,16 @@ def record_alert(research: Path, kind: str, text: str, html: bool = False) -> No
     path = research / "forward" / "alerts.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
-        lines = path.read_text(encoding="utf-8").splitlines()
-        if lines:
-            try:
-                last = json.loads(lines[-1])
-            except json.JSONDecodeError:
-                last = {}
-            if last.get("kind") == kind and last.get("text") == text:
-                return
+        try:
+            with path.open("rb") as handle:
+                handle.seek(max(0, path.stat().st_size - 4096))
+                blob = handle.read().decode("utf-8", "replace")
+            lines = [line for line in blob.splitlines() if line.strip()]
+            last = json.loads(lines[-1]) if lines else {}
+        except (OSError, json.JSONDecodeError, IndexError):
+            last = {}
+        if last.get("kind") == kind and last.get("text") == text:
+            return
     row = {"t": int(time.time()), "kind": kind, "text": text, "html": bool(html)}
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -560,6 +563,7 @@ def notify(research: Path, collectors: dict | None = None, opener=None, now: dat
         collectors = collector_presence()
     collectors = _fill_ages(collectors, research, unix)
     observation = runtime_observation(research, unix, collectors)
+    record_presence(research, unix, collectors)
     for item in plan_alerts(state, observation):
         record_alert(research, item["kind"], item["text"], html=bool(item.get("html")))
     ready_path = research / "forward" / "ready.jsonl"

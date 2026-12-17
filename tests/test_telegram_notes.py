@@ -190,7 +190,8 @@ def test_dedup_survives_a_restart_and_skips_single_reconnects(tmp_path):
     kinds = [item["kind"] for item in first]
     assert "paper_vah" in kinds
     assert "paper_stop" in kinds
-    assert "connection_repeat" in kinds
+    assert "connection_repeat" not in kinds
+    assert len(state["reconnect_seen"]) == 3
     close = next(item["text"] for item in first if item["kind"] == "paper_vah")
     assert "A&amp;B" in close
     assert "+2.50" in close
@@ -200,16 +201,18 @@ def test_dedup_survives_a_restart_and_skips_single_reconnects(tmp_path):
     assert again == []
     obs["collectors"] = {"forward": {"up": False, "age_s": None}}
     down = plan_alerts(saved, obs)
-    assert any(item["kind"] == "collector_down" for item in down)
+    assert any("процесс не найден" in item["text"] for item in down)
+    assert plan_alerts(saved, obs) == []
     obs["collectors"] = {"forward": {"up": True, "age_s": 2.0}}
     up = plan_alerts(saved, obs)
     assert any("данные снова идут" in item["text"] for item in up)
+    assert plan_alerts(saved, obs) == []
     low = dict(obs)
     low["disk_free_gb"] = 40
     low["ram_gb"] = 0.5
     warned = plan_alerts(saved, low)
-    assert any(item["text"].startswith("Свободный диск") for item in warned)
-    assert any(item["text"].startswith("Доступная память") for item in warned)
+    assert any("Свободный диск" in item["text"] for item in warned)
+    assert any("Доступная память" in item["text"] for item in warned)
     assert plan_alerts(saved, low) == []
 
 
@@ -249,10 +252,9 @@ def test_progress_alerts_are_aggregated_and_not_repeated_every_minute():
     first = plan_alerts(state, _progress_obs(0.0, protocols))
     assert [item["kind"] for item in first] == []
     later = plan_alerts(state, _progress_obs(STALL_SECONDS, protocols))
-    notes = [item for item in later if item["kind"] == "progress"]
-    assert len(notes) == 1
-    assert "коллектор работает" in notes[0]["text"]
-    assert "не тишина рынка" in notes[0]["text"]
+    assert later == []
+    assert any("коллектор работает" in text for text in state["watch_notes"])
+    assert any("не тишина рынка" in text for text in state["watch_notes"])
     assert plan_alerts(state, _progress_obs(STALL_SECONDS + 60, protocols)) == []
 
 
@@ -270,8 +272,8 @@ def test_valid_rows_can_stall_while_signals_continue():
     stalled = dict(view, signals=25, last_signal=60.0)
     assert plan_alerts(state, _progress_obs(60.0, [stalled])) == []
     noted = plan_alerts(state, _progress_obs(60.0 + STALL_SECONDS, [dict(stalled, last_signal=60.0 + STALL_SECONDS)]))
-    text = next(item["text"] for item in noted if item["kind"] == "progress")
-    assert "валидные наблюдения не растут" in text
+    assert noted == []
+    assert any("валидные наблюдения не растут" in text for text in state["watch_notes"])
 
 
 def test_progress_separates_a_ceiling_a_stale_source_and_natural_quiet():
@@ -296,7 +298,8 @@ def test_progress_separates_a_ceiling_a_stale_source_and_natural_quiet():
         buckets={"book_imbalance": 100},
         ready=["book_imbalance"],
     ))
-    text = next(item["text"] for item in noted if item["kind"] == "progress")
+    assert noted == []
+    text = "\n".join(state["watch_notes"])
     assert "потолок" in text
     assert "не сбой" in text
     assert "Источник устарел" in text
@@ -316,8 +319,8 @@ def test_a_down_collector_is_not_called_a_market_silence():
     }]
     collectors = {"poly-iter10": {"up": False, "age_s": None}, "forward": {"up": True, "age_s": 2.0}}
     down = plan_alerts(state, _progress_obs(0.0, protocols, collectors=collectors))
-    assert any(item["kind"] == "collector_down" for item in down)
-    assert all(item["kind"] != "progress" for item in down)
+    assert any("процесс не найден" in item["text"] for item in down)
+    assert all(item.get("phase") != "resolved" for item in down)
     later = plan_alerts(state, _progress_obs(STALL_SECONDS, [dict(protocols[0], last_signal=-SILENCE_SECONDS)], collectors=collectors))
     assert all(item["kind"] != "progress" for item in later)
 
@@ -366,3 +369,40 @@ def test_collector_uptime_is_the_process_clock_not_the_research_epoch(tmp_path):
     )
     assert process_uptime_s("research.forward_recorder", 1050, proc) == 0
     assert process_uptime_s("research.forward_recorder", 1100, proc) == 50
+
+
+def test_an_incident_opens_once_and_worsens_only_when_the_process_is_gone():
+    state = {}
+    stale = {"now": 1000.0, "collectors": {"poly-iter10": {"up": True, "age_s": 1000}}}
+    first = plan_alerts(state, stale)
+    assert len(first) == 1
+    assert "нет свежих данных" in first[0]["text"]
+    assert plan_alerts(state, stale) == []
+    missing = {"now": 1060.0, "collectors": {"poly-iter10": {"up": False, "age_s": None}}}
+    worse = plan_alerts(state, missing)
+    assert len(worse) == 1
+    assert worse[0]["phase"] == "intervention"
+    assert plan_alerts(state, missing) == []
+    restored = plan_alerts(state, {"now": 1120.0, "collectors": {"poly-iter10": {"up": True, "age_s": 1}}})
+    assert any("данные снова идут" in item["text"] for item in restored)
+    assert plan_alerts(state, {"now": 1180.0, "collectors": {"poly-iter10": {"up": True, "age_s": 1}}}) == []
+
+
+def test_quality_loss_is_one_incident_and_a_return_closes_it():
+    state = {}
+    opened = plan_alerts(state, {"now": 10.0, "quality_reachable": False})
+    assert len(opened) == 1
+    assert "недостижим" in opened[0]["text"]
+    assert plan_alerts(state, {"now": 20.0, "quality_reachable": False}) == []
+    closed = plan_alerts(state, {"now": 30.0, "quality_reachable": True})
+    assert "снова достижим" in closed[0]["text"]
+    assert plan_alerts(state, {"now": 40.0, "quality_reachable": True}) == []
+
+
+def test_presence_keeps_a_day_and_counts_downtime(tmp_path):
+    from research.telegram_notes import _presence_summary, record_presence
+    for offset, age in ((0, 1), (60, 1), (120, 2000), (180, 1)):
+        record_presence(tmp_path, 1_000_000 + offset, {"forward": {"up": True, "age_s": age}})
+    summary = _presence_summary(tmp_path, 1_000_180)
+    assert summary["collectors"][0]["availability"] == 0.75
+    assert summary["downtime_s"] == 60
